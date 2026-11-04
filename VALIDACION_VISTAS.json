@@ -1,0 +1,14 @@
+{
+  "fecha_utc": "2026-11-04T05:28:41.608421+00:00",
+  "estado": "APROBADO",
+  "resumen": {
+    "total": 17,
+    "correctas": 17,
+    "fallidas": 0
+  },
+  "sin_mysql": true,
+  "huellas_sha256": {
+    "app_hospital/patient_views.py": "0226054299530e4a4b1ae30727a9194e5d66955fdf8526bd39e874a331ae7212",
+    "app_hospital/tests/test_patient_views.py": "c6315ab924bb1b6e4f8a5791b8fe8276b43c6d6c97d37a9ee9ddd1774a90df18"
+  }
+}

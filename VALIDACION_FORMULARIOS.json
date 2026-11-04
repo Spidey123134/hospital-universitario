@@ -1,5 +1,5 @@
 {
-  "fecha_utc": "2026-10-23T18:13:56.872033+00:00",
+  "fecha_utc": "2026-11-04T05:28:38.039397+00:00",
   "estado": "APROBADO",
   "resumen": {
     "total": 24,
@@ -8,7 +8,8 @@
   },
   "sin_mysql": true,
   "huellas_sha256": {
-    "app_hospital/main.py": "5f801838b562b39f64f4c28c168134a47971009f6ddbfd414bdaa2f53847c0a8",
-    "app_hospital/tests/test_forms.py": "f7c81554386116fec33a3406839ff98cb040867d8f5ef81291fbf4acdad03bcd"
+    "app_hospital/main.py": "440efefc3cd70e25b1843a70bf8975126ea38a916ace8bbd8020d7bdc0fe1abe",
+    "app_hospital/ui_widgets.py": "f1eaad82baeca473d1bb21eddd8a8a1ddb63461799a24cc0f6185dbdaa3eef85",
+    "app_hospital/tests/test_forms.py": "4796eaa8fa82e19e75298cda3aa3a366b0a1740b07207c94f8afcdf24d52576a"
   }
 }

@@ -1,11 +1,12 @@
 {
   "documento": "tutorial_interfaz_hospital",
-  "version": "2026-10-23",
+  "version": "2026-11-03",
+  "estado": "APROBADO",
   "formato_actual": "PDF y Markdown",
-  "paginas": 18,
+  "paginas": 25,
   "tamano": "Carta 8.5 x 11 pulgadas",
   "cuerpo_puntos": 10.5,
-  "capturas_reales": 6,
+  "capturas_reales": 9,
   "capturas_exclusivas_hwnd": true,
   "png_revisadas_visualmente": [
     1,
@@ -25,43 +26,53 @@
     15,
     16,
     17,
-    18
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
   ],
   "titulo_negro_sin_borde": true,
   "sin_paginas_vacias": true,
   "sin_recortes_ni_solapamientos_en_revision_visual": true,
-  "generacion_pdf": "ReportLab desde TUTORIAL.md con seis capturas exclusivas de las ventanas de la aplicación",
-  "renderizacion": "Poppler pdftoppm 110 dpi; revisión visual de las 18 páginas",
+  "generacion_pdf": "ReportLab desde TUTORIAL.md con nueve capturas exclusivas de las ventanas de la aplicación",
+  "renderizacion": "Poppler pdftoppm a 120 dpi; revisión visual de todas las páginas",
   "auditoria_instalacion": {
     "informe": "../entrega_base/REVISION_CALIDAD_DATOS.json",
-    "alcance": "Revisión de contenido de las 36 tablas; consultar el informe para los conteos y hallazgos verificados."
+    "alcance": "Revisión de contenido de las 36 tablas; consultar el informe para sus conteos y hallazgos."
   },
   "pruebas_interfaz": {
     "informe": "../VALIDACION_INTERFAZ.json",
-    "alcance": "El resultado y la versión de los archivos comprobados se registran en el informe de ejecución."
+    "alcance": "El resultado y las huellas de código de la ejecución de ventanas se registran por separado."
   },
   "notas": [
-    "Se distingue abrir una base existente de crear una nueva; Probar conexión solo verifica.",
-    "La versión del 23 de octubre explica la revisión de notas repetidas, dosis vagas y descripciones sin contenido propio del registro.",
-    "Inicio > Completar datos del proyecto revisa una copia anterior, crea un respaldo antes de actualizar valores reconocidos y conserva los campos editados por el equipo.",
-    "Sin cambios automáticos pendientes, el botón igualmente revisa los textos y puede señalar valores distintos o marcadores desconocidos para revisión manual.",
-    "No encontrar marcadores no certifica expedientes completos ni valida tratamientos. Los campos opcionales vacíos no se rellenan con mediciones inventadas.",
-    "CSV guarda las filas mostradas; respaldo y restauración usan JSON completo de las 36 tablas.",
-    "Se conservan seis capturas propias verificadas el 22 de octubre por identificador HWND con Pillow 12.3.0; no son recortes del escritorio ni incluyen otras aplicaciones.",
-    "Las capturas muestran los mismos botones y ventanas, con una base UUID de pruebas en el puerto 3307. Los destinos de aquella prueba se eliminaron.",
-    "El Word de la carpeta es una versión anterior identificada en README; no se regeneró ni se presenta como guía actual.",
-    "Se normaliza el separador de navegación a > en el PDF para que no dependa de la fuente Symbol."
+    "Guía para principiantes: descarga y extracción, Python, MySQL, conexión, ejercicios y solución de problemas.",
+    "Explica seis pestañas, conexión plegable, pacientes con nombre completo y columnas originales en CSV.",
+    "Incluye Agenda por fecha y filtros, calendario y expediente de lectura de nueve secciones.",
+    "La carga tiene 15 citas del 10 de octubre de 2026; el ejercicio usa el 2 de noviembre como fecha de práctica.",
+    "Elegir una fecha no guarda el formulario; se conserva una hora válida y hay que revisarla.",
+    "Cada integrante trabaja con su propio servidor MySQL; GitHub comparte código y documentos.",
+    "Respaldo completo y restauración en una base nueva conservan la base anterior.",
+    "Las nueve capturas se obtuvieron por HWND de las ventanas propias; no son recortes del escritorio.",
+    "No hay datos de conexión secretos visibles; se usan bases UUID temporales propias de las pruebas.",
+    "El Word conservado es histórico y no se presenta como guía actualizada."
   ],
   "sha256": {
-    "TUTORIAL.md": "c7b75fd5a075687109ad5fbac54649613ea09152bac69280f7fe9d1d8fc7014e",
-    "generar_pdf.py": "1c29101c1fe4d49ac0eb6396f80319183bc509c3bc42c8e934c2e29574f65995",
-    "tutorial_interfaz_hospital.pdf": "c9483ecb7287739a3235ea58dff1a8a8d7de3eac8cfd5155e9a2dcd4a034aceb",
-    "imagenes/01_conexion.png": "3140737d5b8c8e06b88cac6bf37c47f4df1df25914721b19417ba92601f9db70",
-    "imagenes/02_inicio.png": "f5a316fae93d0a2ae55f00e9cd1364fc3850fd7ea61dbb912d4a4aa3c3fb42a8",
-    "imagenes/03_pacientes.png": "3cf5a19ae2283f49121ba4a42e9b53b7c022ad89028be8e293c9594dc5d20637",
-    "imagenes/04_nuevo_paciente.png": "82e7139c9246a6eb8f742f8c7e97d8962e4ee5f6102398f1bcfef411fc7536e9",
-    "imagenes/05_agendar_cita.png": "f03623f91f92599c2c72c05a485ac926c221bee817ed311e540dcb6a40ff5bb8",
-    "imagenes/06_consulta_recetas.png": "cffffef6a701ecd6f075e0eea5caae8aef2f9e930da6384815dff4c641368e9c"
+    "TUTORIAL.md": "741f80c467ad93d8215d555c331a6280206b6e0710fbec931a75f17111ead271",
+    "generar_pdf.py": "c4c804c31cd92f4aa0b3efa0fb2b39a123f41437265540873151734108a8a3b0",
+    "tutorial_interfaz_hospital.pdf": "44d0f4038dcb1c52720dee09d6c1179fe57c51f27f2dea34595a9fe0fa8d5313",
+    "imagenes/01_conexion.png": "043e8bc0a47d0f1e9e0d99e513459c7855bd1fcf9b55b6f428bafef5d1f14a99",
+    "imagenes/02_inicio.png": "8993cb545f0e2e9aedfb8d0f8b3f77c09ec3bb986fc276eb21c85ce407d36ec8",
+    "imagenes/03_pacientes.png": "d2ecc215235d244238be523cf9b3890dd742d586da22b985dea72e98ae6aaec1",
+    "imagenes/04_nuevo_paciente.png": "9032dbaf597b05460bf494404120d9d2d15048195c8caeba1068d4a2f30f7155",
+    "imagenes/05_agendar_cita.png": "fa12580ce0effce4c7b177090d96e736b5eee8f51f3484bd5c33d57e3bba0fcd",
+    "imagenes/06_consulta_recetas.png": "b18d44fecf08955e89160d2e1f4adf17d7fa1b9b60cad9d208acee3c1c1394ee",
+    "imagenes/07_agenda.png": "0523bd1f90587739c160cd48ce2fa8dc8745fdc0cce2cc79270fb5275e7460e4",
+    "imagenes/08_expediente.png": "df787affe3c70128bd1e8eb4fae4ed71ff201c82851153b988ff50ad2be94a76",
+    "imagenes/09_calendario.png": "b2df07f9d66397f3e7fc32b3f2ccad75f8a4d9fd952bb8cad43b8e6a1a148a0c"
   },
   "word_version_anterior": {
     "archivo": "tutorial_interfaz_hospital.docx",

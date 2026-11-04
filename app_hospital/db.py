@@ -363,6 +363,16 @@ class HospitalService:
                 result[table] = cur.fetchone()["n"]
             return result
 
+    def patient_record(self, paciente_id, limit=50):
+        """Lee el expediente relacionado del paciente sin modificar registros."""
+        from .read_models import patient_record
+        return patient_record(self, paciente_id, limit)
+
+    def appointments_for_day(self, fecha, estado=None, medico_id=None, search="", limit=200, offset=0):
+        """Lee citas que se superponen al día, con filtros y paginación."""
+        from .read_models import appointments_for_day
+        return appointments_for_day(self, fecha, estado, medico_id, search, limit, offset)
+
     @staticmethod
     def _page(limit, offset=0):
         try:

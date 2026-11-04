@@ -1,0 +1,164 @@
+{
+  "inicio_utc": "2026-11-03T03:31:34.466719+00:00",
+  "base_temporal": "hospital_prueba_b6c2588217f6459592fe3dba6a3f0ebb",
+  "etapa": "completada",
+  "fin_utc": "2026-11-03T03:32:04.894405+00:00",
+  "estado": "APROBADO",
+  "resumen": {
+    "total": 36,
+    "correctas": 36,
+    "fallidas": 0
+  },
+  "pruebas": [
+    {
+      "nombre": "La base UUID propia estaba libre",
+      "correcta": true
+    },
+    {
+      "nombre": "La copia de prueba empieza con 36 tablas y 789 filas",
+      "correcta": true
+    },
+    {
+      "nombre": "El expediente devuelve identidad y nombre completo",
+      "correcta": true
+    },
+    {
+      "nombre": "El expediente contiene las nueve secciones acordadas",
+      "correcta": true
+    },
+    {
+      "nombre": "Las secciones ofrecen columnas utilizables también cuando están vacías",
+      "correcta": true
+    },
+    {
+      "nombre": "El límite de una fila no sustituye el total de contactos",
+      "correcta": true
+    },
+    {
+      "nombre": "Ninguna sección supera su límite",
+      "correcta": true
+    },
+    {
+      "nombre": "El resumen cuenta consultas y encabezados sin multiplicarlos",
+      "correcta": true
+    },
+    {
+      "nombre": "El resumen excluye cuentas abiertas y anuladas del saldo exigible",
+      "correcta": true
+    },
+    {
+      "nombre": "El saldo mantiene precisión decimal",
+      "correcta": true
+    },
+    {
+      "nombre": "Una receta sin medicamentos aparece en el expediente",
+      "correcta": true
+    },
+    {
+      "nombre": "Los renglones de medicamentos no se confunden con encabezados",
+      "correcta": true
+    },
+    {
+      "nombre": "Las facturas conservan sus estados individuales",
+      "correcta": true
+    },
+    {
+      "nombre": "Un paciente inactivo puede consultar su historial",
+      "correcta": true
+    },
+    {
+      "nombre": "Un expediente sin historial devuelve secciones vacías y totales cero",
+      "correcta": true
+    },
+    {
+      "nombre": "Un paciente inexistente produce un mensaje comprensible",
+      "correcta": true
+    },
+    {
+      "nombre": "Leer expedientes no cambia ninguna fila de la copia",
+      "correcta": true
+    },
+    {
+      "nombre": "La agenda incluye las citas que cruzan medianoche por ambos lados",
+      "correcta": true
+    },
+    {
+      "nombre": "Los límites de medianoche son exclusivos",
+      "correcta": true
+    },
+    {
+      "nombre": "La agenda muestra nombres y expediente",
+      "correcta": true
+    },
+    {
+      "nombre": "Los conteos por estado corresponden al total filtrado",
+      "correcta": true
+    },
+    {
+      "nombre": "La paginación tiene orden estable y conserva el total",
+      "correcta": true
+    },
+    {
+      "nombre": "Una página posterior al final sigue informando el total",
+      "correcta": true
+    },
+    {
+      "nombre": "Estado y médico se filtran en la base",
+      "correcta": true
+    },
+    {
+      "nombre": "Porcentaje y guion bajo se buscan literalmente",
+      "correcta": true
+    },
+    {
+      "nombre": "El texto de búsqueda no puede convertirse en SQL",
+      "correcta": true
+    },
+    {
+      "nombre": "Un día sin citas tiene cero en todos los estados",
+      "correcta": true
+    },
+    {
+      "nombre": "Leer la agenda no cambia ninguna fila de la copia",
+      "correcta": true
+    },
+    {
+      "nombre": "La cuenta de consulta se reconoce como solo lectura",
+      "correcta": true
+    },
+    {
+      "nombre": "La cuenta SELECT puede abrir un expediente completo",
+      "correcta": true
+    },
+    {
+      "nombre": "La cuenta SELECT puede consultar la agenda",
+      "correcta": true
+    },
+    {
+      "nombre": "La cuenta SELECT sigue sin poder editar pacientes",
+      "correcta": true
+    },
+    {
+      "nombre": "El intento de escritura SELECT conserva todas las filas",
+      "correcta": true
+    },
+    {
+      "nombre": "La base original del equipo permanece intacta",
+      "correcta": true
+    },
+    {
+      "nombre": "Se elimina solo la cuenta efímera propia",
+      "correcta": true
+    },
+    {
+      "nombre": "Se elimina solo la base UUID propia",
+      "correcta": true
+    }
+  ],
+  "huellas_sha256": {
+    "app_hospital/db.py": "a5abb7b0cc0586063f04426d423e70c6f1a17699db1a05d5427c6c94277188d1",
+    "app_hospital/read_models.py": "ecf1362412ae91e6e5361e20993f50a6558bca601ac5904a37c245d0c969df35",
+    "app_hospital/tests/integration_read_models.py": "2c71605b978dd1e63e549967b9f313e202e357123b305206a0bf4d7553934a2a",
+    "hospital_demostracion.sql": "c1fa2852d5e0154e5f6827e600b25624f23c3320d6bfce092f7f62f705dc07a6"
+  }
+}

@@ -2,10 +2,12 @@
 
 Esta es la guía recomendada para usar el proyecto mediante ventanas, botones y formularios de Python. No hace falta escribir SQL para ver los datos, registrar pacientes ni realizar las operaciones disponibles.
 
+Versión de uso revisada: **3 de noviembre de 2026**. Explica las seis pestañas, los accesos de Inicio, los grupos del formulario de pacientes, Calendario, Agenda, el expediente de lectura y el panel plegable de conexión.
+
 - [Tutorial en PDF](tutorial_interfaz_hospital.pdf): versión ilustrada para leer y compartir.
 - [Tutorial en texto](TUTORIAL.md).
 - [Generador del PDF](generar_pdf.py): usa el texto y las capturas del manual.
-- [Generador del Word](generar_tutorial.py): fuente para regenerar una versión editable.
+- [Generador del Word anterior](generar_tutorial.py): conserva el proceso de la versión editable histórica.
 
 El archivo `tutorial_interfaz_hospital.docx` se conserva como **versión anterior**. Para seguir los botones de la aplicación actual utiliza el PDF o el texto de esta carpeta. La versión Word nueva requiere conversión y revisión visual antes de publicarse como actualizada.
 
@@ -19,6 +21,10 @@ Cada integrante trabaja con su propio MySQL. El servidor local preparado en la l
 
 El tutorial de la carpeta `tutorial/` explica el uso técnico de MySQL Workbench. Se conserva como material para desarrolladores; para la demostración de la aplicación utiliza esta guía.
 
-La [revisión de esta guía](REVISION_TUTORIAL.json) registra las páginas inspeccionadas, los recursos gráficos y las huellas de los archivos finales. Los ejercicios de paciente, cita, consulta, receta, cobro y hospitalización se verifican con MySQL mediante las pruebas de la aplicación.
+Para comenzar, abre la base y pulsa **Inicio → Ver pacientes → Ver expediente** después de seleccionar una fila. **Nuevo paciente** abre un formulario; **Agenda del día** reúne las citas y permite filtrar por fecha, estado o nombre. Elegir un día en Calendario no guarda el formulario por sí solo. Después de abrir una base usa **Configurar conexión** si necesitas volver a sus campos.
 
-Para mantener el manual, edita primero `TUTORIAL.md`. `generar_pdf.py` requiere ReportLab y genera el PDF desde ese texto y las seis capturas de `imagenes/`; después hay que renderizar y revisar todas sus páginas. `generar_tutorial.py` requiere python-docx y genera un Word editable, cuya revisión visual necesita un conversor de documentos. Estas herramientas son para editar la documentación y no se necesitan para utilizar el hospital.
+Los CSV incluyen las filas cargadas y todas sus columnas originales, aunque algunas estén ocultas. Para conservar o compartir las 36 tablas completas utiliza el respaldo `.hospital.json` de Inicio. GitHub comparte código y documentos; cada computadora sigue teniendo sus propios datos en MySQL.
+
+La [revisión de esta guía](REVISION_TUTORIAL.json) registra las páginas inspeccionadas, los recursos gráficos y las huellas de los archivos finales. Las pruebas de la aplicación registran por separado qué ejercicios de MySQL y ventanas se comprobaron y con qué versión.
+
+Para mantener el manual, edita primero `TUTORIAL.md`. `generar_pdf.py` requiere ReportLab y genera el PDF desde ese texto y las nueve capturas de `imagenes/`; después hay que renderizar y revisar todas sus páginas. Usa solo imágenes de las ventanas de la propia aplicación y oculta los datos privados de conexión. El Word y su generador conservados son históricos; no se regeneraron con esta interfaz. Estas herramientas son para editar la documentación y no se necesitan para utilizar el hospital.

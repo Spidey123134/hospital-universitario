@@ -22,6 +22,20 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "tutorial_interfaz_hospital.pdf"
 TOKEN = re.compile(r"(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))")
 WIDTH = 6.8 * inch
+TEAL = colors.HexColor("#087E8B")
+INK = colors.HexColor("#19364A")
+MUTED = colors.HexColor("#607487")
+
+
+class HospitalDoc(SimpleDocTemplate):
+    """Marca las secciones en el panel de navegación del lector de PDF."""
+
+    def afterFlowable(self, flowable):
+        if isinstance(flowable, Paragraph) and flowable.style.name == "HeadingHospital":
+            self._heading_count = getattr(self, "_heading_count", 0) + 1
+            bookmark = "seccion_" + str(self._heading_count)
+            self.canv.bookmarkPage(bookmark)
+            self.canv.addOutlineEntry(flowable.getPlainText(), bookmark, level=0, closed=False)
 
 
 def inline(text):
@@ -46,13 +60,15 @@ def inline(text):
 def build():
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle("BodyHospital", fontName="Helvetica", fontSize=10.5,
-                              leading=14.0, spaceAfter=7, textColor=colors.black))
+                              leading=14.0, spaceAfter=7, textColor=INK,
+                              allowWidows=False, allowOrphans=False))
     styles.add(ParagraphStyle("TitleHospital", parent=styles["BodyHospital"],
                               fontName="Helvetica-Bold", fontSize=22, leading=27,
-                              spaceAfter=12, keepWithNext=True))
+                              spaceAfter=12, keepWithNext=True, textColor=colors.black))
     styles.add(ParagraphStyle("HeadingHospital", parent=styles["BodyHospital"],
                               fontName="Helvetica-Bold", fontSize=15, leading=19,
-                              spaceBefore=12, spaceAfter=7, keepWithNext=True))
+                              spaceBefore=13, spaceAfter=7, keepWithNext=True,
+                              textColor=TEAL))
     styles.add(ParagraphStyle("SubheadingHospital", parent=styles["HeadingHospital"],
                               fontSize=12, leading=16, spaceBefore=9))
     styles.add(ParagraphStyle("StepHospital", parent=styles["BodyHospital"],
@@ -60,7 +76,7 @@ def build():
     styles.add(ParagraphStyle("TableHospital", parent=styles["BodyHospital"],
                               fontSize=10, leading=12.7, spaceAfter=0))
     styles.add(ParagraphStyle("CaptionHospital", parent=styles["BodyHospital"],
-                              fontSize=9, leading=12, spaceAfter=9))
+                              fontSize=9, leading=12, spaceAfter=10, textColor=MUTED))
     story = []
     lines = (ROOT / "TUTORIAL.md").read_text(encoding="utf-8").splitlines()
     i = 0
@@ -73,7 +89,10 @@ def build():
             story.append(PageBreak())
         elif line.startswith("!["):
             match = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", line)
-            image = Image(str(ROOT / match[2]))
+            image_path = ROOT / match[2]
+            if not image_path.is_file():
+                raise FileNotFoundError("Falta la captura del manual: " + str(image_path))
+            image = Image(str(image_path))
             scale = min(WIDTH / image.imageWidth, 5.5 * inch / image.imageHeight)
             image.drawWidth, image.drawHeight = image.imageWidth * scale, image.imageHeight * scale
             image.hAlign = "CENTER"
@@ -96,8 +115,8 @@ def build():
             col_widths = [2.05 * inch, 4.75 * inch] if len(rows[0]) == 2 else [WIDTH / len(rows[0])] * len(rows[0])
             table = LongTable(formatted, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
             commands = [
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E7EBEF")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D7E2E8")),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E4F0F2")),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 7),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 7),
@@ -116,11 +135,15 @@ def build():
 
     def footer(canvas, document):
         canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#D7E2E8"))
+        canvas.line(0.85 * inch, 0.57 * inch, 7.65 * inch, 0.57 * inch)
+        canvas.setFillColor(MUTED)
         canvas.setFont("Helvetica", 8.5)
-        canvas.drawRightString(7.65 * inch, 0.36 * inch, "Hospital universitario  |  " + str(document.page))
+        canvas.drawString(0.85 * inch, 0.36 * inch, "Guía de la aplicación  |  3 de noviembre de 2026")
+        canvas.drawRightString(7.65 * inch, 0.36 * inch, str(document.page))
         canvas.restoreState()
 
-    document = SimpleDocTemplate(str(OUTPUT), pagesize=letter,
+    document = HospitalDoc(str(OUTPUT), pagesize=letter,
                                  rightMargin=0.85 * inch, leftMargin=0.85 * inch,
                                  topMargin=0.72 * inch, bottomMargin=0.65 * inch,
                                  title="Cómo usar la aplicación del hospital desde cero",

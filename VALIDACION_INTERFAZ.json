@@ -1,9 +1,9 @@
 {
-  "fecha_utc": "2026-10-23T18:18:51.580407+00:00",
+  "fecha_utc": "2026-11-04T05:32:25.840802+00:00",
   "estado": "APROBADO",
   "resumen": {
-    "total": 44,
-    "correctas": 44,
+    "total": 79,
+    "correctas": 79,
     "fallidas": 0
   },
   "pruebas": [
@@ -24,6 +24,26 @@
     },
     {
       "nombre": "La interfaz abre 36 tablas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Las seis secciones principales incluyen Agenda",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Al abrir se pliega la conexion y queda el estado conectado",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Configurar conexion permite revisar los campos sin cambiar la base",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Ocultar conexion devuelve espacio al contenido",
       "correcta": true,
       "detalle": ""
     },
@@ -93,7 +113,37 @@
       "detalle": ""
     },
     {
+      "nombre": "Inicio mantiene el detalle tecnico plegado",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El detalle de Inicio muestra sus 36 tablas al solicitarlo",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
       "nombre": "En 1020x700 Completar datos queda visible en Inicio",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "En 1020x700 las tres acciones de mantenimiento quedan visibles",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "En 1020x700 las cinco tareas de Inicio quedan visibles",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Nuevo paciente desde Inicio abre su formulario sin guardar",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "En formulario 720x500 Guardar y Cancelar siguen visibles",
       "correcta": true,
       "detalle": ""
     },
@@ -119,6 +169,121 @@
     },
     {
       "nombre": "La tabla Pacientes muestra 30 filas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Pacientes resume cinco columnas y conserva todos los datos originales",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Pacientes muestra nombre completo y estado comprensible",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Todas las columnas permite consultar la tabla completa",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Ordenar conserva la identidad y los campos del paciente seleccionado",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Invertir el orden mantiene la seleccion del mismo paciente",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Agenda muestra las quince citas del 10 de octubre",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Agenda mantiene consulta y acciones visibles en 1020x700",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El filtro de estado de Agenda corresponde a las filas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Agenda informa una busqueda sin resultados y conserva el dia",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Agenda permite buscar al paciente por nombre",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Agenda limita la pagina y habilita Siguiente cuando quedan citas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Siguiente de Agenda cambia a otras cinco citas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Ultima pagina de Agenda deshabilita Siguiente",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Anterior de Agenda vuelve a la pagina previa",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Una cita de Agenda abre el expediente de su paciente",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Expediente reune nueve secciones del paciente correcto",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Expediente conserva la alergia registrada y datos de lectura",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Expediente mantiene secciones y accion de cita visibles en 720x500",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El expediente exporta solo la seccion mostrada sin secretos",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El detalle del expediente es de lectura y contiene la reaccion",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Cita para paciente precarga su identificador sin escribir SQL",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Modo consulta conserva la Agenda y bloquea accesos de escritura",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Modo consulta permite leer expediente sin habilitar nuevas citas",
       "correcta": true,
       "detalle": ""
     },
@@ -159,6 +324,11 @@
     },
     {
       "nombre": "Selector conserva operacion durante una tarea",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Calendario cambia el dia y conserva la hora de inicio",
       "correcta": true,
       "detalle": ""
     },
@@ -225,14 +395,23 @@
     {
       "nombre": "Solo se elimina la base UUID propia",
       "correcta": true,
-      "detalle": "hospital_prueba_1310eb649ce74c73a617f9396e570d60"
+      "detalle": "hospital_prueba_fc459e7fa2844330945ef2968b87403e"
+    },
+    {
+      "nombre": "La base hospital_universitario del usuario conserva todas sus filas",
+      "correcta": true,
+      "detalle": "Comparación SHA-256 antes y después en las 36 tablas; no se publican filas."
     }
   ],
   "huellas_sha256": {
-    "app_hospital/main.py": "5f801838b562b39f64f4c28c168134a47971009f6ddbfd414bdaa2f53847c0a8",
+    "app_hospital/main.py": "440efefc3cd70e25b1843a70bf8975126ea38a916ace8bbd8020d7bdc0fe1abe",
     "app_hospital/data_cleanup.py": "31a7fcfcb8c696d29e1d856b3e3a40fda3e5bce60626eef4c569e095b5ce1c4f",
+    "app_hospital/ui_widgets.py": "f1eaad82baeca473d1bb21eddd8a8a1ddb63461799a24cc0f6185dbdaa3eef85",
+    "app_hospital/patient_views.py": "0226054299530e4a4b1ae30727a9194e5d66955fdf8526bd39e874a331ae7212",
+    "app_hospital/read_models.py": "ecf1362412ae91e6e5361e20993f50a6558bca601ac5904a37c245d0c969df35",
+    "app_hospital/db.py": "a5abb7b0cc0586063f04426d423e70c6f1a17699db1a05d5427c6c94277188d1",
     "app_hospital/tests/audit_data.py": "828da626e0ea43a9f7a17191113e8cddbfbca63fe6400a12d2fd6142a627effc",
-    "app_hospital/tests/gui_smoke.py": "6dace176c4897e8f333a5b1ca30000b76b85772b1465e449574360c3345c2dc2",
+    "app_hospital/tests/gui_smoke.py": "f7d8d615485bbd6bf029bbf5ed186dc390e4b25000558441e5443fc56af1fcfc",
     "datos/valores_completos.json": "3573c94e0deffd1b785035841141e21d3c8417b67e19751326b9acea9382d8e8",
     "03_datos_demo.sql": "bfab6a283ae6da6d8ff19130e9b482c42f761b52811900d563b4017ad8a2ac20",
     "05_datos_demo_ampliados.sql": "5dd37755cfcea00fa93c3a7917a08d62205f34b9c6a5bb16358beddd6f674b4b",

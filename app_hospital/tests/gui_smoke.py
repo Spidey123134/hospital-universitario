@@ -6,7 +6,7 @@ ventana propia por identificador HWND, sin recortar el escritorio.
 No modifica hospital_universitario. Elimina solamente su base UUID de prueba.
 """
 import argparse
-from datetime import datetime,timezone
+from datetime import date,datetime,timezone
 import hashlib
 import json
 import os
@@ -18,6 +18,8 @@ from unittest.mock import patch
 import pymysql
 from PIL import ImageGrab
 from app_hospital import main as ui
+from app_hospital.catalog import TABLES
+from app_hospital.ui_widgets import DatePickerDialog
 from app_hospital.tests.audit_data import scan_service
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -56,6 +58,18 @@ def main():
         return bool(widget.winfo_ismapped()) and widget.winfo_width()>1 and widget.winfo_height()>1 and widget.winfo_rootx()>=window.winfo_rootx() and widget.winfo_rooty()>=window.winfo_rooty() and widget.winfo_rootx()+widget.winfo_width()<=window.winfo_rootx()+window.winfo_width() and widget.winfo_rooty()+widget.winfo_height()<=window.winfo_rooty()+window.winfo_height()
     password=os.environ.get('MYSQL_PWD','')
     connection=pymysql.connect(host=args.host,port=args.port,user=args.user,password=password,autocommit=True)
+    def snapshot_original():
+        """Compara la base del usuario sin copiar ni publicar sus filas."""
+        with connection.cursor() as cur:
+            cur.execute('SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name=%s',('hospital_universitario',))
+            if not cur.fetchone()[0]: return None
+            state={}
+            for table in TABLES:
+                cur.execute('SELECT * FROM `hospital_universitario`.`'+table+'`')
+                rows=sorted(json.dumps(row,ensure_ascii=False,default=str) for row in cur.fetchall())
+                state[table]=hashlib.sha256('\n'.join(rows).encode('utf-8')).hexdigest()
+            return state
+    original_before=snapshot_original()
     try:
         with connection.cursor() as cur:
             cur.execute('SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name=%s',(database,))
@@ -70,6 +84,12 @@ def main():
             check('Crear base desde interfaz funciona',not [x for x in dialogs if x[0]=='error'],str(dialogs[-1:]))
             app.open_hospital(); wait(app)
             check('La interfaz abre 36 tablas',len(app.catalog)==36)
+            check('Las seis secciones principales incluyen Agenda',len(app.tabs.tabs())==6 and 'Agenda' in app.pages)
+            check('Al abrir se pliega la conexion y queda el estado conectado',not app.connection.winfo_ismapped() and not app._connection_visible and 'Conectado' in app.connection_badge.get())
+            app.connection_button.invoke(); app.update()
+            check('Configurar conexion permite revisar los campos sin cambiar la base',app.connection.winfo_ismapped() and app.connection_vars['database'].get()==database)
+            app.connection_button.invoke(); app.update()
+            check('Ocultar conexion devuelve espacio al contenido',not app.connection.winfo_ismapped())
             clean_data=scan_service(app.service.settings)
             check('La instalacion de Python no deja relleno en los textos de las 36 tablas',clean_data['table_count']==36 and clean_data['matching_cells']==0,json.dumps({'tablas':clean_data['table_count'],'celdas':clean_data['cells_scanned'],'coincidencias':clean_data['matching_cells'],'ejemplos':clean_data['examples']},ensure_ascii=False,default=str))
             dialogs_before=len(dialogs)
@@ -105,9 +125,22 @@ def main():
             check('Inicio muestra 789 registros',app.card_vars['_total'].get()=='789')
             check('Todas las tablas se muestran con registros','0 tablas vacías' in app.count_summary.get())
             check('Los botones de respaldo son visibles en Inicio',app.backup_button.winfo_ismapped() and app.restore_button.winfo_ismapped() and app.backup_button.winfo_y()+app.backup_button.winfo_height()<=app.backup_button.master.winfo_height())
+            check('Inicio mantiene el detalle tecnico plegado',not app.detail_frame.winfo_ismapped() and not app._detail_visible)
+            app.toggle_database_detail(); app.update()
+            check('El detalle de Inicio muestra sus 36 tablas al solicitarlo',app.detail_frame.winfo_ismapped() and len(app.count_grid.rows)==36)
+            app.toggle_database_detail(); app.update()
+            app.status.set('Hospital abierto. Elige una tarea para empezar.')
             capture(app,'02_inicio.png')
             app.geometry('1020x700+30+20'); app.update()
             check('En 1020x700 Completar datos queda visible en Inicio',fully_visible(app.cleanup_button,app))
+            check('En 1020x700 las tres acciones de mantenimiento quedan visibles',all(fully_visible(w,app) for w in (app.backup_button,app.restore_button,app.cleanup_button)))
+            check('En 1020x700 las cinco tareas de Inicio quedan visibles',len(app.home_actions)==5 and all(fully_visible(button,app) for button,_writes in app.home_actions))
+            next(button for button,_writes in app.home_actions if button.cget('text')=='Nuevo paciente').invoke(); wait(app)
+            check('Nuevo paciente desde Inicio abre su formulario sin guardar',app.current_table=='pacientes' and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30)
+            app.active_form_window.geometry('720x500'); app.update()
+            form_buttons=[w for frame in app.active_form_window.winfo_children() for w in frame.winfo_children() if isinstance(w,ui.ttk.Button) and w.cget('text') in ('Guardar','Cancelar')]
+            check('En formulario 720x500 Guardar y Cancelar siguen visibles',len(form_buttons)==2 and all(fully_visible(button,app.active_form_window) for button in form_buttons))
+            app.active_form.close(); app.update()
             app.goto_table('pacientes'); wait(app)
             check('En 1020x700 la paginacion queda visible',fully_visible(app.prev_button,app) and fully_visible(app.next_button,app))
             app.tabs.select(app.pages['Operaciones']); app.update()
@@ -121,7 +154,79 @@ def main():
             app.goto_table('pacientes'); wait(app)
             check('Ir a Pacientes restaura Todas las areas',app.module_picker.get()=='Todas las áreas' and app.current_table=='pacientes' and len(app.table_picker.cget('values'))==36)
             check('La tabla Pacientes muestra 30 filas',len(app.record_grid.rows)==30)
+            visible=tuple(app.record_grid.tree.cget('displaycolumns'))
+            check('Pacientes resume cinco columnas y conserva todos los datos originales',visible==('expediente_clinico','nombre','fecha_nacimiento','telefono','activo') and len(app.record_grid.rows[0])==len(app.record_grid.columns) and all(key in app.record_grid.rows[0] for key in ('paciente_id','apellido_paterno','email','domicilio')))
+            first_patient=app.record_grid.rows[0]
+            values=app.record_grid.tree.item('0','values')
+            check('Pacientes muestra nombre completo y estado comprensible',values[app.record_grid.columns.index('nombre')]==' '.join(first_patient[k] for k in ('nombre','apellido_paterno','apellido_materno')) and values[app.record_grid.columns.index('activo')]=='Activo' and first_patient['nombre']=='Daniela')
+            app.all_columns_button.invoke(); app.update()
+            check('Todas las columnas permite consultar la tabla completa',tuple(app.record_grid.tree.cget('displaycolumns'))==tuple(app.record_grid.columns))
+            app.all_columns_button.invoke(); app.update()
+            chosen=app.record_grid.rows[4]
+            app.record_grid.tree.selection_set('4'); app.update()
+            app.record_grid.sort_by('nombre'); app.update()
+            check('Ordenar conserva la identidad y los campos del paciente seleccionado',app.record_grid.selected() is chosen and app.record_grid.selected()['paciente_id']==chosen['paciente_id'])
+            app.record_grid.sort_by('nombre'); app.update()
+            check('Invertir el orden mantiene la seleccion del mismo paciente',app.record_grid.selected() is chosen)
+            app.goto_table('pacientes'); wait(app)
             capture(app,'03_pacientes.png')
+            # Agenda: usa las quince citas conocidas del aporte del equipo.
+            agenda=app.agenda_view
+            agenda.date_var.set('2026-10-10'); app.open_agenda(); wait(app)
+            check('Agenda muestra las quince citas del 10 de octubre',len(agenda.grid.rows)==15 and agenda._result['total']==15 and all(row['inicio'].date()==date(2026,10,10) for row in agenda.grid.rows))
+            app.geometry('1020x700+30+20'); app.update()
+            check('Agenda mantiene consulta y acciones visibles en 1020x700',all(fully_visible(widget,app) for widget in (agenda.load_button,agenda.open_button,agenda.new_button,agenda.export_button,agenda.previous_button,agenda.next_button)))
+            agenda.state_var.set('Atendida'); agenda.search(); wait(app)
+            check('El filtro de estado de Agenda corresponde a las filas',agenda._result['total']==15 and all(row['estado']=='ATENDIDA' for row in agenda.grid.rows))
+            agenda.state_var.set('Cancelada'); agenda.search(); wait(app)
+            check('Agenda informa una busqueda sin resultados y conserva el dia',not agenda.grid.rows and 'No hay citas' in agenda.note_var.get() and agenda.date_var.get()=='2026-10-10')
+            agenda.state_var.set('Todos'); agenda.search_var.set('Andrea'); agenda.search(); wait(app)
+            check('Agenda permite buscar al paciente por nombre',agenda._result['total']==1 and 'Andrea' in agenda.grid.rows[0]['paciente'])
+            agenda.search_var.set(''); agenda.limit=5; agenda.search(); wait(app)
+            first_page={row['cita_id'] for row in agenda.grid.rows}
+            check('Agenda limita la pagina y habilita Siguiente cuando quedan citas',len(first_page)==5 and str(agenda.next_button.cget('state'))=='normal')
+            agenda.next_button.invoke(); wait(app)
+            check('Siguiente de Agenda cambia a otras cinco citas',agenda.offset==5 and len(agenda.grid.rows)==5 and first_page.isdisjoint(row['cita_id'] for row in agenda.grid.rows))
+            agenda.next_button.invoke(); wait(app)
+            check('Ultima pagina de Agenda deshabilita Siguiente',agenda.offset==10 and len(agenda.grid.rows)==5 and str(agenda.next_button.cget('state'))=='disabled')
+            agenda.previous_button.invoke(); wait(app)
+            check('Anterior de Agenda vuelve a la pagina previa',agenda.offset==5)
+            agenda.limit=200; agenda.search(); wait(app)
+            app.geometry('1280x850+30+20'); app.update()
+            capture(app,'07_agenda.png')
+            agenda.grid.tree.selection_set('0'); app.update()
+            selected_patient=agenda.grid.selected()['paciente_id']
+            agenda.open_button.invoke(); wait(app)
+            check('Una cita de Agenda abre el expediente de su paciente',app.patient_window.payload['patient']['paciente_id']==selected_patient)
+            app.patient_window.destroy()
+            app.goto_table('pacientes'); wait(app)
+            patient_index=next(index for index,row in enumerate(app.record_grid.rows) if row['paciente_id']==1)
+            app.record_grid.tree.selection_set(str(patient_index)); app.update()
+            app.patient_record_button.invoke(); wait(app)
+            record=app.patient_window
+            check('Expediente reune nueve secciones del paciente correcto',record.section_list.size()==9 and len(record.payload['sections'])==9 and record.payload['patient']['paciente_id']==1)
+            check('Expediente conserva la alergia registrada y datos de lectura','Penicilina' in str(record.payload['sections']['alergias']['rows']) and not any(key in json.dumps(record.payload,default=str).lower() for key in ('password_hash','contraseña','mysql_pwd')))
+            record.select_section('consultas'); app.update()
+            capture(record,'08_expediente.png')
+            record.geometry('720x500'); app.update()
+            check('Expediente mantiene secciones y accion de cita visibles en 720x500',fully_visible(record.section_list,record) and fully_visible(record.new_appointment_button,record))
+            record.select_section('alergias'); app.update()
+            allergy_export=qa/'expediente_alergias.csv'
+            with patch.object(ui.filedialog,'asksaveasfilename',return_value=str(allergy_export)):
+                app.export_grid(record.section_grid)
+            check('El expediente exporta solo la seccion mostrada sin secretos',allergy_export.exists() and 'Penicilina' in allergy_export.read_text(encoding='utf-8-sig') and (not password or password not in allergy_export.read_text(encoding='utf-8-sig')) and 'password_hash' not in allergy_export.read_text(encoding='utf-8-sig'))
+            record.section_grid.tree.selection_set('0'); app.update()
+            record.detail_button.invoke(); app.update()
+            check('El detalle del expediente es de lectura y contiene la reaccion',str(record.detail_window.detail_text.cget('state'))=='disabled' and 'Erupción' in record.detail_window.detail_text.get('1.0','end'))
+            record.detail_window.destroy(); record.destroy()
+            app.patient_appointment_button.invoke(); app.update()
+            check('Cita para paciente precarga su identificador sin escribir SQL',app.workflow_current['name']=='agendar_cita' and app.workflow_form.maps['paciente_id'][app.workflow_form.controls['paciente_id'].get()]==1)
+            app.read_only=True; app._set_ui_busy(False)
+            check('Modo consulta conserva la Agenda y bloquea accesos de escritura',all(str(button.cget('state'))=='disabled' for button,writes in app.home_actions if writes) and str(app.workflow_save_button.cget('state'))=='disabled' and str(agenda.new_button.cget('state'))=='disabled')
+            app.open_patient_record(1); wait(app)
+            check('Modo consulta permite leer expediente sin habilitar nuevas citas',app.patient_window.payload['patient']['paciente_id']==1 and str(app.patient_window.new_appointment_button.cget('state'))=='disabled')
+            app.patient_window.destroy(); app.read_only=False; app._set_ui_busy(False)
+            app.goto_table('pacientes'); wait(app)
             app.new_record(); app.update()
             form=app.active_form
             check('El formulario muestra Activo mediante Si o No',isinstance(form.controls['activo'],ui.ttk.Combobox) and form.controls['activo'].get()=='Sí')
@@ -134,7 +239,7 @@ def main():
             previous_dialogs=len(dialogs)
             with patch.object(app.service,'create',wraps=app.service.create) as create:
                 form.save(); app.update()
-                check('Una fecha imposible se rechaza antes de enviar a MySQL',not create.called and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30 and any(d[0]=='error' and 'Fecha nacimiento' in d[2] for d in dialogs[previous_dialogs:]))
+                check('Una fecha imposible se rechaza antes de enviar a MySQL',not create.called and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30 and any(d[0]=='error' and 'Fecha de nacimiento' in d[2] for d in dialogs[previous_dialogs:]))
             del dialogs[previous_dialogs:]
             form.controls['fecha_nacimiento'].delete(0,'end'); form.controls['fecha_nacimiento'].insert(0,sample['fecha_nacimiento'])
             capture(app.active_form_window,'04_nuevo_paciente.png')
@@ -168,6 +273,12 @@ def main():
                 widget=form.controls[name]
                 if isinstance(widget,ui.tk.Text): widget.delete('1.0','end'); widget.insert('1.0',value)
                 else: widget.delete(0,'end'); widget.insert(0,value)
+            form.controls['inicio'].date_picker_button.invoke(); app.update()
+            calendar=next(w for w in app.winfo_children() if isinstance(w,DatePickerDialog))
+            calendar.set_month(2030,1); app.update(); capture(calendar,'09_calendario.png')
+            calendar.day_buttons[date(2030,1,16)].invoke(); app.update()
+            check('Calendario cambia el dia y conserva la hora de inicio',form.controls['inicio'].get()=='2030-01-16 09:00:00')
+            form.controls['fin'].delete(0,'end'); form.controls['fin'].insert(0,'2030-01-16 09:30:00')
             capture(app,'05_agendar_cita.png')
             app.save_workflow(); wait(app)
             check('Operacion de cita guarda desde ventana',app.service.counts()['citas']==55)
@@ -216,12 +327,13 @@ def main():
         with connection.cursor() as cur:
             cur.execute('SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name=%s',(database,))
             checks.append({'nombre':'Solo se elimina la base UUID propia','correcta':cur.fetchone()[0]==0,'detalle':database})
+        checks.append({'nombre':'La base hospital_universitario del usuario conserva todas sus filas','correcta':snapshot_original()==original_before,'detalle':'Comparación SHA-256 antes y después en las 36 tablas; no se publican filas.'})
         connection.close()
     passed=sum(x['correcta'] for x in checks)
-    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
+    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/patient_views.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
     report={'fecha_utc':datetime.now(timezone.utc).isoformat(),'estado':'APROBADO' if passed==len(checks) else 'FALLIDO','resumen':{'total':len(checks),'correctas':passed,'fallidas':len(checks)-passed},'pruebas':checks,'huellas_sha256':{name:hashlib.sha256((ROOT.parent/name).read_bytes()).hexdigest() for name in sources}}
     (ROOT.parent/'VALIDACION_INTERFAZ.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    print(json.dumps(report,ensure_ascii=True))
+    print(json.dumps({'estado':report['estado'],'resumen':report['resumen'],'reporte':str(ROOT.parent/'VALIDACION_INTERFAZ.json')},ensure_ascii=True))
     return 0 if passed==len(checks) else 1
 
 if __name__=='__main__': raise SystemExit(main())

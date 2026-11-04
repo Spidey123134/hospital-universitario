@@ -33,6 +33,7 @@ class DataFormTests(TestCase):
         self.root = ui.tk.Tk()
         self.root.withdraw()
         self.addCleanup(self.root.destroy)
+        self.addCleanup(self.root.update_idletasks)
 
     def form(self, fields, initial=None, options=None):
         form = ui.DataForm(self.root, fields, options or (lambda _field, _search: []), initial)
