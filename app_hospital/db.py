@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -180,9 +181,45 @@ def expected_structure():
 
 
 class HospitalService:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, require_login=False):
         self.settings = settings
         self._metadata = {}
+        self.require_login = bool(require_login)
+        self.session = None
+        self._auth_lock = threading.RLock()
+        self._login_failures = 0
+        self._login_locked_until = 0.0
+
+    def can(self, action, target=None):
+        from .authentication import can
+        return can(self, action, target)
+
+    def _authorize(self, action, target=None):
+        from .authentication import require_permission
+        return require_permission(self, action, target)
+
+    def _require_permission(self, action, target=None):
+        return self._authorize(action, target)
+
+    def login(self, username, password):
+        from .authentication import login
+        return login(self, username, password)
+
+    def logout(self):
+        from .authentication import logout
+        return logout(self)
+
+    def bootstrap_required(self):
+        from .authentication import bootstrap_required
+        return bootstrap_required(self)
+
+    def bootstrap_options(self, search=""):
+        from .authentication import bootstrap_options
+        return bootstrap_options(self, search)
+
+    def bootstrap_superuser(self, values, username=None, password=None):
+        from .authentication import bootstrap_superuser
+        return bootstrap_superuser(self, values, username, password)
 
     def _friendly_error(self, exc):
         if isinstance(exc, ServiceError):
@@ -307,9 +344,10 @@ class HospitalService:
         return result
 
     def tables(self):
+        self._authorize('read')
         return [{"name": table, "label": LABELS.get(table, table.replace("_", " ").capitalize()),
-                 "module": module, "can_create": table not in ROUTINE_ONLY | ACCESS_READONLY,
-                 "can_update": table not in ROUTINE_ONLY | ACCESS_READONLY | HISTORY_READONLY,
+                 "module": module, "can_create": table not in ROUTINE_ONLY | ACCESS_READONLY and self.can('create', table),
+                 "can_update": table not in ROUTINE_ONLY | ACCESS_READONLY | HISTORY_READONLY and self.can('update', table),
                  "note": NOTES.get(table, "Puede agregar y modificar registros. Los identificadores y campos calculados no se editan.")}
                 for module, names in TABLE_GROUPS.items() for table in names]
 
@@ -356,6 +394,7 @@ class HospitalService:
         return [dict(c) for c in self._metadata[table]]
 
     def counts(self):
+        self._authorize('read')
         with self._connection() as conn, conn.cursor() as cur:
             result = {}
             for table in TABLES:
@@ -365,13 +404,51 @@ class HospitalService:
 
     def patient_record(self, paciente_id, limit=50):
         """Lee el expediente relacionado del paciente sin modificar registros."""
+        self._authorize('read')
         from .read_models import patient_record
         return patient_record(self, paciente_id, limit)
 
     def appointments_for_day(self, fecha, estado=None, medico_id=None, search="", limit=200, offset=0):
         """Lee citas que se superponen al día, con filtros y paginación."""
+        self._authorize('read')
         from .read_models import appointments_for_day
         return appointments_for_day(self, fecha, estado, medico_id, search, limit, offset)
+
+    def clinical_activity(self, kind, desde=None, hasta=None, estado=None, tipo=None,
+                          paciente_id=None, medico_id=None, search="", limit=200, offset=0):
+        """Lee citas o consultas generales; cualquier filtro puede quedar vacío."""
+        self._authorize('read')
+        from .read_models import clinical_activity
+        return clinical_activity(self, kind, desde, hasta, estado, tipo, paciente_id,
+                                 medico_id, search, limit, offset)
+
+    def create_doctor(self, values):
+        """Registra personal y cédula en una sola transacción."""
+        self._authorize('doctor')
+        from .doctor_registration import create_doctor
+        return create_doctor(self, values)
+
+    def doctor_directory(self, search="", active=None, limit=200, offset=0):
+        """Directorio de médicos con nombres, departamento y especialidades."""
+        self._authorize('read')
+        from .doctor_registration import doctor_directory
+        return doctor_directory(self, search, active, limit, offset)
+
+    def create_user_account(self, values):
+        from .user_accounts import create_user_account
+        return create_user_account(self, values)
+
+    def user_directory(self, search="", active=None, limit=200, offset=0):
+        from .user_accounts import user_directory
+        return user_directory(self, search, active, limit, offset)
+
+    def user_account_options(self, search=""):
+        from .user_accounts import user_account_options
+        return user_account_options(self, search)
+
+    def update_user_account(self, user_id, roles, active, password=None):
+        from .user_accounts import update_user_account
+        return update_user_account(self, user_id, roles, active, password)
 
     @staticmethod
     def _page(limit, offset=0):
@@ -384,7 +461,10 @@ class HospitalService:
         return limit, offset
 
     def browse(self, table, search="", limit=200, offset=0):
+        self._authorize('read')
         identifier = self._table(table)
+        if table == 'medicos':
+            return self.doctor_directory(search=search, limit=limit, offset=offset)
         metadata = self.columns(table)
         limit, offset = self._page(limit, offset)
         visible = [c["name"] for c in metadata]
@@ -393,10 +473,12 @@ class HospitalService:
             if len(str(search)) > 200:
                 raise ServiceError("Use una búsqueda de hasta 200 caracteres.")
             # LOCATE treats % and _ as literal search text.
-            terms = ["LOCATE(%s,CAST(" + quote(c["name"]) + " AS CHAR))>0" for c in metadata if not c.get("sensitive")]
-            params = [str(search)] * len(terms)
+            search_columns=["CAST("+quote(c["name"])+" AS CHAR)" for c in metadata if not c.get("sensitive")]
+            terms=["LOCATE(%s,CONCAT_WS(' ',"+','.join(search_columns)+"))>0"] if search_columns else []
+            params=[str(search)] if terms else []
         where = " WHERE (" + " OR ".join(terms) + ")" if terms else ""
-        order = [quote(c["name"]) for c in metadata if c["primary"]]
+        order = ([quote('fecha_registro') + ' DESC', quote('paciente_id') + ' DESC']
+                 if table == 'pacientes' else [quote(c["name"]) for c in metadata if c["primary"]])
         selected = ["'[OCULTO]' AS " + quote(c["name"]) if c.get("sensitive") else quote(c["name"]) for c in metadata]
         with self._connection() as conn, conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) AS n FROM " + identifier + where, params)
@@ -405,6 +487,7 @@ class HospitalService:
             return {"columns": visible, "rows": list(cur.fetchall()), "total": total, "limit": limit, "offset": offset}
 
     def reference_options(self, table, column, search="", limit=500, filters=None):
+        self._authorize('read')
         self._table(table)
         metadata = self.columns(table)
         cols = {c["name"] for c in metadata}
@@ -427,8 +510,9 @@ class HospitalService:
         if search:
             if len(str(search)) > 200:
                 raise ServiceError("La búsqueda es demasiado larga.")
-            where.append("(" + " OR ".join("LOCATE(%s,CAST(" + quote(c) + " AS CHAR))>0" for c in (column,) + labels) + ")")
-            params.extend([str(search)] * (len(labels) + 1))
+            search_columns=["CAST("+quote(c)+" AS CHAR)" for c in (column,) + labels]
+            where.append("LOCATE(%s,CONCAT_WS(' ',"+','.join(search_columns)+"))>0")
+            params.append(str(search))
         select = ",".join(quote(c) for c in dict.fromkeys((column,) + labels))
         with self._connection() as conn, conn.cursor() as cur:
             cur.execute("SELECT " + select + " FROM " + quote(table) + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY " + quote(column) + " LIMIT %s", params + [limit])
@@ -478,13 +562,31 @@ class HospitalService:
             return [(r["medico_id"], " | ".join([str(r["medico_id"]), " ".join(str(r[n]) for n in ("nombre", "apellido_paterno", "apellido_materno") if r[n]), r["cedula_profesional"]])) for r in cur.fetchall()]
 
     def fk_options(self, table, column, search="", limit=500):
+        self._authorize('read')
         fields = {c["name"]: c for c in self.columns(table)}
         if column not in fields or not fields[column]["reference"]:
             raise ServiceError("Este campo no es una relación de la tabla.")
         ref = fields[column]["reference"]
         filters = None
         if table == "medicos" and column == "medico_id":
-            filters = {"puesto": "MEDICO", "activo": 1}
+            # La cédula se asocia a personal MEDICO que todavía no tenga ficha
+            # médica. El directorio y los filtros históricos sí incluyen a todos.
+            if not isinstance(search, str) or len(search) > 200:
+                raise ServiceError("Use una búsqueda de hasta 200 caracteres.")
+            from .read_models import _pagination
+            limit, _ = _pagination(self, limit)
+            source = ("FROM personal p JOIN departamentos d ON d.departamento_id=p.departamento_id "
+                      "WHERE p.puesto='MEDICO' AND p.activo=1 AND NOT EXISTS "
+                      "(SELECT 1 FROM medicos m WHERE m.medico_id=p.personal_id)")
+            params = []
+            if search:
+                source += " AND LOCATE(%s,CONCAT_WS(' ',p.personal_id,p.numero_empleado,p.nombre,p.apellido_paterno,p.apellido_materno,d.nombre))>0"
+                params.append(search)
+            with self._connection() as conn, conn.cursor() as cur:
+                cur.execute("SELECT p.personal_id AS value,CONCAT_WS(' | ',p.numero_empleado,"
+                            "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno),d.nombre) AS label "
+                            + source + ' ORDER BY p.apellido_paterno,p.nombre,p.personal_id LIMIT %s', params + [limit])
+                return [(row['value'], row['label']) for row in cur.fetchall()]
         elif table == "notas_enfermeria" and column == "personal_id":
             filters = {"puesto": "ENFERMERIA", "activo": 1}
         return self.reference_options(ref["table"], ref["column"], search, limit, filters)
@@ -497,6 +599,12 @@ class HospitalService:
                 return None
             raise ServiceError("Complete el campo " + column.get("label", name) + ".")
         text = str(value).strip()
+        if name == 'email':
+            from .validators import validate_email
+            try:
+                text = validate_email(text)
+            except ValueError as error:
+                raise ServiceError(str(error)) from None
         try:
             if kind in ("tinyint", "smallint", "mediumint", "int", "bigint", "integer"):
                 if not re.fullmatch(r"[+-]?\d+", text):
@@ -554,6 +662,7 @@ class HospitalService:
         return {c["name"]: self._coerce(keys[c["name"]], c) for c in columns}
 
     def create(self, table, values):
+        self._authorize('create', table)
         self._table(table)
         if table in ROUTINE_ONLY | ACCESS_READONLY:
             raise ServiceError(NOTES[table])
@@ -599,12 +708,16 @@ class HospitalService:
             raise ServiceError("Solo se pueden modificar conceptos de una factura ABIERTA.")
 
     def update(self, table, keys, values):
+        self._authorize('update', table)
         self._table(table)
         if table in ROUTINE_ONLY | ACCESS_READONLY | HISTORY_READONLY:
             raise ServiceError(NOTES.get(table, "Este historial es de solo lectura."))
         clean, identity = self._values(table, values, "update"), self._keys(table, keys)
         where = " AND ".join(quote(k) + "=%s" for k in identity)
         with self._connection(transaction=True) as conn, conn.cursor() as cur:
+            if self.require_login and table == 'personal' and clean.get('activo') == 0:
+                from .user_accounts import guard_personnel_deactivation
+                guard_personnel_deactivation(self, cur, identity['personal_id'])
             if table == "factura_detalle":
                 self._lock_open_invoice(cur, identity["factura_id"])
             if table == "facturas":
@@ -621,22 +734,51 @@ class HospitalService:
             return {"affected": cur.rowcount}
 
     def list_reports(self):
+        self._authorize('read')
         return [{"name": n, "label": v[0], "description": v[1]} for n, v in REPORTS.items()]
 
-    def report(self, name, limit=500):
-        if name not in REPORTS:
+    def report(self, name, limit=500, search="", offset=0):
+        self._authorize('read')
+        if not isinstance(name, str) or name not in REPORTS:
             raise ServiceError("Seleccione un reporte del catálogo.")
-        limit, _ = self._page(limit)
+        if not isinstance(search, str) or len(search) > 200:
+            raise ServiceError("Use una búsqueda de hasta 200 caracteres.")
+        from .read_models import _pagination
+        limit, offset = _pagination(self, limit, offset)
+        order = {
+            'expedientes': 'fecha DESC,consulta_id DESC',
+            'medicos': 'medico_id', 'recetas': 'receta_id,renglon',
+            'camillas': 'camilla_id', 'stock': 'medicamento_id',
+            'lotes': 'lote_id', 'pendientes': 'receta_id,renglon',
+            'saldos': 'factura_id',
+        }[name]
+        source = ' FROM (' + REPORTS[name][2] + ') informe'
         with self._connection() as conn, conn.cursor() as cur:
-            cur.execute(REPORTS[name][2] + " LIMIT %s", (limit,))
-            return {"columns": [c[0] for c in cur.description], "rows": list(cur.fetchall()), "limit": limit}
+            cur.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
+            try:
+                cur.execute('SELECT *' + source + ' LIMIT 0')
+                columns = [c[0] for c in cur.description]
+                terms = ['CAST(informe.' + quote(column) + ' AS CHAR)'
+                         for column in columns] if search.strip() else []
+                where = " WHERE LOCATE(%s,CONCAT_WS(' '," + ','.join(terms) + '))>0' if terms else ''
+                params = (search.strip(),) if terms else ()
+                cur.execute('SELECT COUNT(*) AS total' + source + where, params)
+                total = int(cur.fetchone()['total'])
+                cur.execute('SELECT *' + source + where + ' ORDER BY ' + order
+                            + ' LIMIT %s OFFSET %s', params + (limit, offset))
+                return {'columns': columns, 'rows': list(cur.fetchall()),
+                        'total': total, 'limit': limit, 'offset': offset}
+            finally:
+                conn.rollback()
 
     run_report = report
 
     def workflows(self):
-        return [{"name": n, "label": w["label"], "description": w["description"], "fields": [dict(f) for f in w["fields"]]} for n, w in WORKFLOWS.items()]
+        self._authorize('read')
+        return [{"name": n, "label": w["label"], "description": w["description"], "fields": [dict(f) for f in w["fields"]]} for n, w in WORKFLOWS.items() if self.can('workflow', n)]
 
     def workflow_options(self, name, field_name, search="", limit=500):
+        self._authorize('workflow', name)
         if name not in WORKFLOWS:
             raise ServiceError("Operación no permitida.")
         f = next((f for f in WORKFLOWS[name]["fields"] if f["name"] == field_name), None)
@@ -665,6 +807,7 @@ class HospitalService:
         return self.reference_options(f["reference"]["table"], f["reference"]["column"], search, limit, filters)
 
     def run_workflow(self, name, values):
+        self._authorize('workflow', name)
         if name not in WORKFLOWS or not isinstance(values, dict):
             raise ServiceError("Seleccione una operación del hospital.")
         w = WORKFLOWS[name]
@@ -715,6 +858,7 @@ class HospitalService:
         return list(split_sql_script(source))
 
     def install_demo(self, personalized=True):
+        self._authorize('admin')
         statements = self._script("hospital_demostracion.sql")
         if personalized:
             statements += self._script("07_contactos_y_catalogos.sql")
@@ -754,6 +898,7 @@ class HospitalService:
 
     def export_backup(self, path):
         """Respaldo completo local. Incluye hashes de usuarios, nunca settings."""
+        self._authorize('admin')
         metadata = {t: [c for c in self.columns(t) if not c["generated"]] for t in TABLES}
         payload = {"format": BACKUP_FORMAT, "created_at": datetime.now().isoformat(timespec="seconds"), "tables": {}}
         with self._connection() as conn, conn.cursor() as cur:
@@ -781,6 +926,7 @@ class HospitalService:
 
     def restore_backup(self, path):
         """Restaura solo JSON propio en una base inexistente; nunca ejecuta SQL del JSON."""
+        self._authorize('admin')
         try:
             source = Path(path)
             if source.stat().st_size > 50 * 1024 * 1024:

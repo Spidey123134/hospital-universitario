@@ -1,9 +1,9 @@
 {
-  "fecha_utc": "2026-11-04T05:32:25.840802+00:00",
+  "fecha_utc": "2026-11-07T17:05:00.811141+00:00",
   "estado": "APROBADO",
   "resumen": {
-    "total": 79,
-    "correctas": 79,
+    "total": 105,
+    "correctas": 105,
     "fallidas": 0
   },
   "pruebas": [
@@ -23,12 +23,37 @@
       "detalle": "[('info', 'Base lista', 'Se creó la demostración. Pulsa Abrir hospital. En Inicio verás cuántos registros tiene cada tabla.')]"
     },
     {
+      "nombre": "La instalación contiene 789 registros antes de configurar cuentas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Antes del acceso no hay sesión ni datos clínicos visibles",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "La primera apertura solicita configurar el superusuario",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El acceso crea una sesión real de superusuario",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
       "nombre": "La interfaz abre 36 tablas",
       "correcta": true,
       "detalle": ""
     },
     {
-      "nombre": "Las seis secciones principales incluyen Agenda",
+      "nombre": "La primera lista conserva los treinta pacientes iniciales",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Las siete secciones principales incluyen Agenda y Administración",
       "correcta": true,
       "detalle": ""
     },
@@ -50,12 +75,12 @@
     {
       "nombre": "La instalacion de Python no deja relleno en los textos de las 36 tablas",
       "correcta": true,
-      "detalle": "{\"tablas\": 36, \"celdas\": 1696, \"coincidencias\": 0, \"ejemplos\": []}"
+      "detalle": "{\"tablas\": 36, \"celdas\": 1698, \"coincidencias\": 0, \"ejemplos\": []}"
     },
     {
       "nombre": "Completar datos en una base limpia informa sin modificar ni pedir respaldo",
       "correcta": true,
-      "detalle": "{'respaldo_solicitado': False, 'dialogos': [('info', 'Revisión de datos', 'No quedan valores iniciales pendientes de esta actualización. No se modificó ningún registro.\\n\\nLa búsqueda revisó 1696 campos de texto y no encontró marcadores de relleno.\\n\\nEsta búsqueda reconoce marcadores explícitos; no comprueba que cada expediente o resultado clínico esté completo.')]}"
+      "detalle": "{'respaldo_solicitado': False, 'dialogos': [('info', 'Revisión de datos', 'No quedan valores iniciales pendientes de esta actualización. No se modificó ningún registro.\\n\\nLa búsqueda revisó 1698 campos de texto y no encontró marcadores de relleno.\\n\\nEsta búsqueda reconoce marcadores explícitos; no comprueba que cada expediente o resultado clínico esté completo.')]}"
     },
     {
       "nombre": "Completar datos conserva las 36 tablas sin relleno",
@@ -75,7 +100,7 @@
     {
       "nombre": "Plan sin cambios advierte marcador desconocido y campo personalizado sin pedir respaldo",
       "correcta": true,
-      "detalle": "[('warning', 'Revisión con pendientes', 'No quedan valores iniciales pendientes de esta actualización. No se modificó ningún registro.\\n\\nSe conservó 1 campo que difiere del plan: pueden ser cambios del equipo y deben revisarse manualmente si todavía contienen relleno.\\n\\nLa búsqueda en 1696 campos de texto encontró 1 campo con marcadores de relleno. Los que no coinciden exactamente con el plan se conservan; revísalos en Registros.\\n\\nUbicaciones para revisar:\\n• pacientes (paciente_id=1): domicilio\\n\\nEsta búsqueda reconoce marcadores explícitos; no comprueba que cada expediente o resultado clínico esté completo.')]"
+      "detalle": "[('warning', 'Revisión con pendientes', 'No quedan valores iniciales pendientes de esta actualización. No se modificó ningún registro.\\n\\nSe conservó 1 campo que difiere del plan: pueden ser cambios del equipo y deben revisarse manualmente si todavía contienen relleno.\\n\\nLa búsqueda en 1698 campos de texto encontró 1 campo con marcadores de relleno. Los que no coinciden exactamente con el plan se conservan; revísalos en Registros.\\n\\nUbicaciones para revisar:\\n• pacientes (paciente_id=1): domicilio\\n\\nEsta búsqueda reconoce marcadores explícitos; no comprueba que cada expediente o resultado clínico esté completo.')]"
     },
     {
       "nombre": "La advertencia no promete que los expedientes esten completos",
@@ -98,7 +123,7 @@
       "detalle": ""
     },
     {
-      "nombre": "Inicio muestra 789 registros",
+      "nombre": "Inicio incluye la cuenta y el rol del superusuario recién creado",
       "correcta": true,
       "detalle": ""
     },
@@ -133,7 +158,7 @@
       "detalle": ""
     },
     {
-      "nombre": "En 1020x700 las cinco tareas de Inicio quedan visibles",
+      "nombre": "En 1020x700 las nueve tareas de Inicio quedan visibles",
       "correcta": true,
       "detalle": ""
     },
@@ -178,7 +203,7 @@
       "detalle": ""
     },
     {
-      "nombre": "Pacientes muestra nombre completo y estado comprensible",
+      "nombre": "Pacientes muestra nombres completos y conserva pacientes iniciales",
       "correcta": true,
       "detalle": ""
     },
@@ -194,6 +219,11 @@
     },
     {
       "nombre": "Invertir el orden mantiene la seleccion del mismo paciente",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Agenda inicial muestra todas las citas sin memorizar nombres o fechas",
       "correcta": true,
       "detalle": ""
     },
@@ -298,7 +328,17 @@
       "detalle": ""
     },
     {
+      "nombre": "El correo sin arroba se rechaza antes de enviar a MySQL",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
       "nombre": "Formulario guarda paciente en MySQL",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El paciente nuevo aparece primero y seleccionado sin ocultar los anteriores",
       "correcta": true,
       "detalle": ""
     },
@@ -328,6 +368,16 @@
       "detalle": ""
     },
     {
+      "nombre": "El selector encuentra el nombre completo y distingue pacientes homónimos por expediente",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El selector devuelve el identificador real al formulario",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
       "nombre": "Calendario cambia el dia y conserva la hora de inicio",
       "correcta": true,
       "detalle": ""
@@ -344,6 +394,51 @@
     },
     {
       "nombre": "Boton exporta CSV con cabecera y64renglones",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Consultas médicas muestra las45consultas sin nombres ni fechas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Administración muestra médicos por nombre y especialidad",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "En Administración1020x700 los botones inferiores siguen visibles",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Un solo formulario guarda personal médico y especialidad",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El médico recién creado aparece en los filtros sin reiniciar",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El médico recién creado se puede elegir al agendar",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El superusuario abre el catálogo real de cuentas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El formulario de usuario muestra personas y roles para elegir",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Usuarios guarda una cuenta de recepción y su rol sin mostrar contraseñas",
       "correcta": true,
       "detalle": ""
     },
@@ -383,6 +478,11 @@
       "detalle": ""
     },
     {
+      "nombre": "La copia restaurada requiere iniciar sesión y mantiene ocultas las tablas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
       "nombre": "La restauracion desde el boton conserva los datos",
       "correcta": true,
       "detalle": ""
@@ -393,25 +493,63 @@
       "detalle": ""
     },
     {
-      "nombre": "Solo se elimina la base UUID propia",
+      "nombre": "Cerrar sesión limpia todas las listas y deja los datos guardados",
       "correcta": true,
-      "detalle": "hospital_prueba_fc459e7fa2844330945ef2968b87403e"
+      "detalle": ""
     },
     {
-      "nombre": "La base hospital_universitario del usuario conserva todas sus filas",
+      "nombre": "Volver a abrir muestra acceso normal sin repetir la configuración inicial",
       "correcta": true,
-      "detalle": "Comparación SHA-256 antes y después en las 36 tablas; no se publican filas."
+      "detalle": ""
+    },
+    {
+      "nombre": "Recepción inicia una sesión real con su rol",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Recepción no puede administrar médicos ni cuentas",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Recepción puede abrir el alta de pacientes sin guardar cambios",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El superusuario puede volver a entrar tras la sesión de recepción",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Solo se elimina la base UUID propia",
+      "correcta": true,
+      "detalle": "hospital_prueba_a658a1912b864661b6054992aa640069"
+    },
+    {
+      "nombre": "La base hospital_universitario no cambia en la instancia aislada",
+      "correcta": true,
+      "detalle": "Servidor exclusivo 127.0.0.1:33087; no se conectó al servicio MySQL del usuario."
     }
   ],
   "huellas_sha256": {
-    "app_hospital/main.py": "440efefc3cd70e25b1843a70bf8975126ea38a916ace8bbd8020d7bdc0fe1abe",
-    "app_hospital/data_cleanup.py": "31a7fcfcb8c696d29e1d856b3e3a40fda3e5bce60626eef4c569e095b5ce1c4f",
-    "app_hospital/ui_widgets.py": "f1eaad82baeca473d1bb21eddd8a8a1ddb63461799a24cc0f6185dbdaa3eef85",
-    "app_hospital/patient_views.py": "0226054299530e4a4b1ae30727a9194e5d66955fdf8526bd39e874a331ae7212",
-    "app_hospital/read_models.py": "ecf1362412ae91e6e5361e20993f50a6558bca601ac5904a37c245d0c969df35",
-    "app_hospital/db.py": "a5abb7b0cc0586063f04426d423e70c6f1a17699db1a05d5427c6c94277188d1",
-    "app_hospital/tests/audit_data.py": "828da626e0ea43a9f7a17191113e8cddbfbca63fe6400a12d2fd6142a627effc",
-    "app_hospital/tests/gui_smoke.py": "f7d8d615485bbd6bf029bbf5ed186dc390e4b25000558441e5443fc56af1fcfc",
+    "app_hospital/main.py": "c6da0fe0c105d5944215ffe2da313508abc34a78eef87f8da37548dab1f47dc8",
+    "app_hospital/data_cleanup.py": "2816affd38a82c173e31683e81a4dcc0e3076dfb4d4d2f22625be841b16ec2bd",
+    "app_hospital/ui_widgets.py": "0a9d9c152476ef34e74b5dcf99ece46d1de2e638bae33eb018b7645fa84d46ea",
+    "app_hospital/patient_views.py": "0fe76df60d9eec8de966b1c9e5247b13697d1a407b3d40978d5374534c1910b0",
+    "app_hospital/activity_views.py": "f1492f3c3b73bcf83a7151a3abb8bc38134baf9fcb4cdf967ec0a4d837d06086",
+    "app_hospital/admin_views.py": "3b13dd12672657d5883b1b353285ad35a5b7bb0179db474e68967d8b13f696f9",
+    "app_hospital/doctor_registration.py": "de51b4fc57085dbc2c37c733c91572092ce0dd844b25dce7fca6484753e6c502",
+    "app_hospital/read_models.py": "045a810f92dcbff1ea07a18e518b523928427740c0805bc243b158d85b01308b",
+    "app_hospital/db.py": "426b77c3ad781c2f50e4292369a3674090c32c52726364e087e31d1e9e4c23c4",
+    "app_hospital/authentication.py": "26504fdd2e4bcbbcd78ed1f6b6bff31b3196de1af2d70f51ce6f7af5630d068b",
+    "app_hospital/login_views.py": "6b918d9d6ef9e876ccfe706e918ed4d493fe5b5a64838c7975654cdc54f6b0aa",
+    "app_hospital/user_accounts.py": "e8607b5a168acb3b19b18b0eccb3c47ef248a273f24493753a606a05ebd5faa0",
+    "app_hospital/reference_picker.py": "9f4e3890c5e271e7b7cbed58a141c9850c73b26018ccb1f01391d2c28317b123",
+    "app_hospital/validators.py": "c7ebafc59c26fc93575822b44a29b3e275cb29ed8070cf240da43b9e40b5c3f1",
+    "app_hospital/tests/audit_data.py": "bf65e528942a21a576924813c991d1b7567c446db92003c237e4d624b5e91b5e",
+    "app_hospital/tests/gui_smoke.py": "c8f3e6e37308e3d6b397426ecac949276cd0356b4efdb50b2848b7cd268916a7",
     "datos/valores_completos.json": "3573c94e0deffd1b785035841141e21d3c8417b67e19751326b9acea9382d8e8",
     "03_datos_demo.sql": "bfab6a283ae6da6d8ff19130e9b482c42f761b52811900d563b4017ad8a2ac20",
     "05_datos_demo_ampliados.sql": "5dd37755cfcea00fa93c3a7917a08d62205f34b9c6a5bb16358beddd6f674b4b",

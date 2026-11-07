@@ -172,7 +172,7 @@ class CleanupButtonTests(TestCase):
     def app(self):
         app = Mock()
         app.read_only = False
-        app._require_service.return_value = SimpleNamespace(settings=object())
+        app._require_service.return_value = SimpleNamespace(settings=object(),_require_permission=Mock())
         app._run.side_effect = lambda label, task, callback: callback(task())
         return app
 

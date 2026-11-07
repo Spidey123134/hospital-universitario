@@ -176,6 +176,25 @@ class DataFormTests(TestCase):
         self.assertEqual(form.values(), {"observacion": "Primera línea.\nSegunda línea."})
 
 
+    def test_email_requires_an_at_sign_and_a_domain_before_save(self):
+        form=self.form([field('email',label='Correo electrónico')])
+        for value in ('sin-arroba','alguien@','@ejemplo.com','a@@ejemplo.com','a b@ejemplo.com'):
+            self.put(form,'email',value)
+            with self.subTest(value=value),self.assertRaisesRegex(ValueError,'@'):
+                form.values()
+        self.put(form,'email','alguien+demo@ejemplo.com')
+        self.assertEqual(form.values()['email'],'alguien+demo@ejemplo.com')
+
+    def test_reference_picker_selection_updates_the_same_real_identifier(self):
+        form=self.form([field('paciente_id',kind='int',reference={'table':'pacientes','column':'paciente_id'})],
+            options=lambda _field,_term:[(1,'EXP-001 | Ana Pérez')])
+        with patch('app_hospital.reference_picker.show_reference_picker') as picker:
+            form.reference_buttons['paciente_id'].invoke()
+        chosen=picker.call_args.args[3]
+        chosen(2,'EXP-002 | Eva López')
+        self.assertEqual(form.values()['paciente_id'],2)
+
+
 class ConnectionAndCancelTests(TestCase):
     def setUp(self):
         self.dialogs = []

@@ -1,4 +1,4 @@
-"""Agenda y expediente de lectura para trabajar por día y por paciente.
+"""Agenda completa y expediente de lectura, con filtros de fecha opcionales.
 
 Las ventanas reciben un servicio y una cuadrícula de la aplicación. No abren
 conexiones por su cuenta ni modifican información clínica.
@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .db import ServiceError
+from .activity_views import ClinicalActivityView
 from .ui_widgets import pick_date
 
 
@@ -89,213 +90,74 @@ def _visible_grid_columns(grid, preferred):
             grid.tree.column(column, width=width, minwidth=min(width, 110), stretch=True)
 
 
-class AgendaView(ttk.Frame):
+class AgendaView(ClinicalActivityView):
+    """Agenda completa con consulta opcional por día y accesos de paciente."""
     def __init__(self, parent, app, grid_factory):
-        super().__init__(parent)
-        self.app = app
-        self.offset = 0
-        self.limit = 200
-        self._connected = False
-        self._busy = False
-        self._result = None
-        self.loaded = False
-        self.date_var = tk.StringVar(value=date.today().isoformat())
-        self.state_var = tk.StringVar(value='Todos')
-        self.search_var = tk.StringVar()
-        self.note_var = tk.StringVar(value='Abre el hospital para consultar su agenda.')
-        self.summary_var = tk.StringVar()
-
-        ttk.Label(self, text='Agenda del día', font=('Segoe UI', 17, 'bold')).pack(anchor='w')
-        ttk.Label(self, text='Busca una fecha, revisa las citas y abre el expediente del paciente.',
-                  style='Subtitle.TLabel').pack(anchor='w', pady=(4, 12))
-        filters = ttk.Frame(self)
-        filters.pack(fill='x')
-        ttk.Label(filters, text='Fecha').grid(row=0, column=0, sticky='w', padx=(0, 7))
-        self.date_entry = ttk.Entry(filters, textvariable=self.date_var, width=13)
-        self.date_entry.grid(row=0, column=1, sticky='w')
-        self.calendar_button = ttk.Button(filters, text='Calendario', command=self.choose_date)
-        self.calendar_button.grid(row=0, column=2, padx=(6, 10))
-        self.day_previous_button = ttk.Button(filters, text='Día anterior', command=lambda: self.move_day(-1))
-        self.day_previous_button.grid(row=0, column=3, padx=(0, 5))
-        self.today_button = ttk.Button(filters, text='Hoy', command=self.today)
-        self.today_button.grid(row=0, column=4, padx=(0, 5))
-        self.day_next_button = ttk.Button(filters, text='Día siguiente', command=lambda: self.move_day(1))
-        self.day_next_button.grid(row=0, column=5)
-
-        second = ttk.Frame(self)
-        second.pack(fill='x', pady=(9, 9))
-        ttk.Label(second, text='Estado').pack(side='left', padx=(0, 7))
-        self.state_picker = ttk.Combobox(second, state='readonly', textvariable=self.state_var,
-                                        values=list(STATE_LABELS), width=14)
-        self.state_picker.pack(side='left', padx=(0, 14))
-        ttk.Label(second, text='Paciente o médico').pack(side='left', padx=(0, 7))
-        self.search_entry = ttk.Entry(second, textvariable=self.search_var, width=27)
-        self.search_entry.pack(side='left', fill='x', expand=True)
-        self.load_button = ttk.Button(second, text='Consultar agenda', style='Accent.TButton', command=self.search)
-        self.load_button.pack(side='left', padx=(8, 0))
-        self.date_entry.bind('<Return>', lambda _event: self.search())
-        self.search_entry.bind('<Return>', lambda _event: self.search())
-        self.state_picker.bind('<<ComboboxSelected>>', lambda _event: self.search())
-
-        ttk.Label(self, textvariable=self.summary_var, style='Subtitle.TLabel',
-                  wraplength=1050).pack(anchor='w', pady=(0, 7))
-        self.grid = grid_factory(self)
-        self.grid.tree.bind('<Double-1>', lambda _event: self.open_selected())
-        self.grid.tree.bind('<<TreeviewSelect>>', lambda _event: self._update_controls())
-        footer = ttk.Frame(self)
-        footer.pack(side='bottom', fill='x', pady=(10, 0))
-        ttk.Label(footer, textvariable=self.note_var, wraplength=520).grid(row=0, column=0, sticky='w')
-        footer.columnconfigure(0, weight=1)
-        self.previous_button = ttk.Button(footer, text='Anterior', command=lambda: self.page(-self.limit))
-        self.previous_button.grid(row=0, column=1, padx=(8, 5))
-        self.next_button = ttk.Button(footer, text='Siguiente', command=lambda: self.page(self.limit))
-        self.next_button.grid(row=0, column=2)
-        actions = ttk.Frame(self)
-        actions.pack(side='bottom', fill='x', pady=(8, 0), before=footer)
-        self.open_button = ttk.Button(actions, text='Abrir expediente', command=self.open_selected)
-        self.open_button.pack(side='left')
-        self.new_button = ttk.Button(actions, text='Agendar cita', style='Accent.TButton', command=self.new_appointment)
-        self.new_button.pack(side='left', padx=7)
-        self.export_button = ttk.Button(actions, text='Exportar citas mostradas', command=lambda: app.export_grid(self.grid))
-        self.export_button.pack(side='right')
-        # Reserve the controls before the table takes the remaining height.
-        self.grid.pack(fill='both', expand=True)
-        self._update_controls()
-
-    def reset(self):
-        self.offset = 0
-        self._result = None
-        self.loaded = False
-        self.date_var.set(date.today().isoformat())
-        self.state_var.set('Todos')
-        self.search_var.set('')
-        self.summary_var.set('')
-        self.note_var.set('Elige una fecha y pulsa Consultar agenda.' if self._connected
-                          else 'Abre el hospital para consultar su agenda.')
-        self.grid.fill([], [])
-        self._update_controls()
-
-    def set_connected(self, connected):
-        self._connected = bool(connected)
-        self._update_controls()
-
-    def set_busy(self, busy):
-        self._busy = bool(busy)
+        super().__init__(parent, app, grid_factory, kind='citas')
+        self.day_previous_button = ttk.Button(self.day_controls, text='Día anterior', command=lambda: self.move_day(-1))
+        self.day_previous_button.pack(side='left')
+        self.today_button = ttk.Button(self.day_controls, text='Hoy', command=self.today)
+        self.today_button.pack(side='left', padx=3)
+        self.day_next_button = ttk.Button(self.day_controls, text='Día siguiente', command=lambda: self.move_day(1))
+        self.day_next_button.pack(side='left')
+        self.new_button = ttk.Button(self.actions, text='Agendar cita', style='Accent.TButton', command=self.new_appointment)
+        self.new_button.pack(side='left', padx=6)
         self._update_controls()
 
     def _update_controls(self):
+        super()._update_controls()
         enabled = self._connected and not self._busy
-        state = 'normal' if enabled else 'disabled'
-        for widget in (self.date_entry, self.search_entry, self.calendar_button,
-                       self.day_previous_button, self.today_button, self.day_next_button, self.load_button):
-            widget.configure(state=state)
-        self.state_picker.configure(state='readonly' if enabled else 'disabled')
-        self.new_button.configure(state='normal' if enabled and not getattr(self.app, 'read_only', False) else 'disabled')
-        self.open_button.configure(state='normal' if enabled and self.grid.selected() is not None else 'disabled')
-        self.export_button.configure(state='normal' if enabled and self.grid.rows else 'disabled')
-        result = self._result or {}
-        self.previous_button.configure(state='normal' if enabled and self.offset > 0 else 'disabled')
-        self.next_button.configure(state='normal' if enabled and self.offset + len(result.get('rows', [])) < result.get('total', 0) else 'disabled')
+        for name in ('day_previous_button', 'today_button', 'day_next_button'):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.configure(state='normal' if enabled else 'disabled')
+        if hasattr(self, 'new_button'):
+            self.new_button.configure(state='normal' if enabled and not getattr(self.app, 'read_only', False) else 'disabled')
 
     def choose_date(self):
-        if self._busy or not self._connected:
+        if self._blocked() or not self._connected:
             return
         self.calendar_window = pick_date(self.winfo_toplevel(), self.date_var.get(), self._picked_date)
 
     def _picked_date(self, value):
-        if self._busy or getattr(self.app, 'busy', False):
+        if self._blocked():
             return
-        self.date_var.set(_parse_day(value).isoformat())
+        chosen = _parse_day(value).isoformat()
+        self.date_var.set(chosen)
+        self.end_date_var.set(chosen)
+        self.period_var.set('Hoy' if chosen == date.today().isoformat() else 'Rango de fechas')
         self.search()
 
     def today(self):
-        if self._busy or getattr(self.app, 'busy', False):
-            return
-        self.date_var.set(date.today().isoformat())
-        self.search()
+        self._picked_date(date.today())
 
     def move_day(self, delta):
-        if self._busy or getattr(self.app, 'busy', False):
+        if self._blocked():
             return
         try:
-            chosen = _parse_day(self.date_var.get()) + timedelta(days=delta)
+            chosen = (_parse_day(self.date_var.get()) if self.date_var.get().strip() else date.today()) + timedelta(days=delta)
         except OverflowError:
             return self.app._error('La fecha elegida está fuera del calendario disponible.')
         except ValueError as error:
             return self.app._error(str(error))
-        self.date_var.set(chosen.isoformat())
-        self.search()
-
-    def search(self):
-        if self._busy or getattr(self.app, 'busy', False):
-            return
-        self.offset = 0
-        self.load()
-
-    def page(self, delta):
-        if self._busy or getattr(self.app, 'busy', False):
-            return
-        self.offset = max(0, self.offset + delta)
-        self.load()
-
-    def load(self):
-        if self._busy or getattr(self.app, 'busy', False):
-            return
-        try:
-            service = self.app._require_service()
-            chosen = _parse_day(self.date_var.get())
-            label = self.state_var.get()
-            if label not in STATE_LABELS:
-                raise ValueError('Elige un estado de la lista.')
-            state = STATE_LABELS[label]
-            term = self.search_var.get().strip()
-            if len(term) > 200:
-                raise ValueError('Usa una búsqueda de hasta 200 caracteres.')
-            offset = self.offset
-        except (ValueError, ServiceError) as error:
-            return self.app._error(str(error))
-
-        def success(result):
-            if getattr(self.app, 'service', service) is not service:
-                return
-            self.loaded = True
-            self._result = result
-            self.offset = result['offset']
-            self.grid.fill(result['columns'], result['rows'])
-            _visible_grid_columns(self.grid, ('inicio', 'paciente', 'expediente_clinico', 'medico', 'motivo', 'estado'))
-            counts = result['counts']
-            pieces = [f"{friendly}: {counts.get(code, 0)}" for friendly, code in STATE_LABELS.items() if code]
-            self.summary_var.set('Según los filtros: ' + ' · '.join(pieces))
-            total, count = result['total'], len(result['rows'])
-            if total:
-                self.note_var.set(f'{self.offset + 1 if count else 0}-{self.offset + count} de {total} citas · {chosen.isoformat()}')
-            else:
-                self.note_var.set(f'No hay citas el {chosen.isoformat()} con estos filtros. Puedes cambiar la fecha o agendar una cita.')
-            self._update_controls()
-
-        self.app._run('Consultando la agenda del día...',
-                      lambda: service.appointments_for_day(chosen, estado=state, search=term,
-                                                           limit=self.limit, offset=offset), success)
-
-    def open_selected(self):
-        if self._busy or getattr(self.app, 'busy', False):
-            return
-        row = self.grid.selected()
-        if row is None:
-            return self.app._error('Selecciona una cita para abrir el expediente del paciente.')
-        self.app.open_patient_record(row['paciente_id'])
+        self._picked_date(chosen)
 
     def new_appointment(self):
-        if self._busy or getattr(self.app, 'busy', False):
+        if self._blocked():
             return
         if getattr(self.app, 'read_only', False):
             return self.app._error('Tu cuenta permite consultar la agenda. Necesitas permisos de escritura para agendar.')
         try:
-            chosen = _parse_day(self.date_var.get()).isoformat()
-        except ValueError as error:
+            service = self.app._require_service()
+            if not self._service_is_current(service):
+                raise ValueError('La conexión cambió. Actualiza la agenda antes de agendar.')
+            selected = self.grid.selected()
+            if selected is not None and self._display_service is not service:
+                raise ValueError('La conexión cambió. Actualiza la agenda antes de usar esta selección.')
+            chosen = _parse_day(self.date_var.get()) if self.date_var.get().strip() else date.today()
+        except (ValueError, ServiceError) as error:
             return self.app._error(str(error))
-        initial = {'inicio': chosen + ' 09:00:00', 'fin': chosen + ' 09:30:00'}
-        selected = self.grid.selected()
+        initial = {'inicio': chosen.isoformat() + ' 09:00:00', 'fin': chosen.isoformat() + ' 09:30:00'}
         if selected:
             initial['paciente_id'] = selected['paciente_id']
             initial['medico_id'] = selected['medico_id']

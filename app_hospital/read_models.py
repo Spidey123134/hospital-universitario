@@ -16,6 +16,10 @@ from .db import ServiceError
 APPOINTMENT_STATES = ('PROGRAMADA', 'CONFIRMADA', 'ATENDIDA', 'CANCELADA', 'NO_ASISTIO')
 APPOINTMENT_COLUMNS = ('cita_id', 'paciente_id', 'expediente_clinico', 'paciente',
                        'medico_id', 'medico', 'inicio', 'fin', 'motivo', 'estado')
+CONSULTATION_TYPES = ('PROGRAMADA', 'URGENCIA', 'SEGUIMIENTO')
+CONSULTATION_COLUMNS = ('consulta_id', 'cita_id', 'paciente_id', 'expediente_clinico',
+                        'paciente', 'medico_id', 'medico', 'fecha', 'tipo', 'motivo',
+                        'notas', 'peso_kg', 'talla_cm', 'temperatura_c')
 
 
 def _identifier(value, label):
@@ -202,5 +206,105 @@ def appointments_for_day(service, fecha, estado=None, medico_id=None, search='',
                            + source + where + ' ORDER BY c.inicio,c.cita_id LIMIT %s OFFSET %s', tuple(params) + (limit, offset))
             return {'date': day, 'columns': list(APPOINTMENT_COLUMNS), 'rows': list(cursor.fetchall()),
                     'total': sum(counts.values()), 'limit': limit, 'offset': offset, 'counts': counts}
+        finally:
+            conn.rollback()
+
+
+def _optional_day(value):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return _day(value)
+
+
+def _optional_identifier(value, label):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return _identifier(value, label)
+
+
+def clinical_activity(service, kind, desde=None, hasta=None, estado=None, tipo=None,
+                      paciente_id=None, medico_id=None, search='', limit=200, offset=0):
+    """Lista citas o consultas de todo el hospital, con filtros opcionales.
+
+    Hasta incluye el día completo. Las citas se filtran por solapamiento del
+    intervalo; las consultas, por su fecha registrada. No se limita el historial
+    a personal o pacientes actualmente activos. Los conteos y la página comparten
+    filtros e instantánea de lectura, incluso cuando la página está vacía.
+    """
+    if kind not in ('citas', 'consultas'):
+        raise ServiceError('Seleccione Citas o Consultas médicas.')
+    first, last = _optional_day(desde), _optional_day(hasta)
+    if first is not None and last is not None and first[0] > last[0]:
+        raise ServiceError('La fecha Desde debe ser anterior o igual a Hasta.')
+    patient_id = _optional_identifier(paciente_id, 'paciente')
+    doctor_id = _optional_identifier(medico_id, 'médico')
+    if not isinstance(search, str) or len(search) > 200:
+        raise ServiceError('Use una búsqueda de hasta 200 caracteres.')
+    search = search.strip()
+    limit, offset = _pagination(service, limit, offset)
+    estado = None if estado == '' else estado
+    tipo = None if tipo == '' else tipo
+    if kind == 'citas':
+        if estado is not None and estado not in APPOINTMENT_STATES:
+            raise ServiceError('Seleccione un estado de cita válido.')
+        if tipo is not None:
+            raise ServiceError('Las citas se filtran por estado, no por tipo de consulta.')
+        columns, group_field, groups = APPOINTMENT_COLUMNS, 'estado', APPOINTMENT_STATES
+        source = ('FROM citas c JOIN pacientes p ON p.paciente_id=c.paciente_id '
+                  'JOIN personal pe ON pe.personal_id=c.medico_id ')
+        selection = ('c.cita_id,c.paciente_id,p.expediente_clinico,'
+                     "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
+                     "c.medico_id,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
+                     'c.inicio,c.fin,c.motivo,c.estado')
+        order = 'c.inicio DESC,c.cita_id DESC'
+        search_fields = 'c.cita_id,p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno,c.motivo'
+    else:
+        if estado is not None:
+            raise ServiceError('Las consultas médicas se filtran por tipo; no tienen un estado de cita.')
+        if tipo is not None and tipo not in CONSULTATION_TYPES:
+            raise ServiceError('Seleccione un tipo de consulta válido.')
+        columns, group_field, groups = CONSULTATION_COLUMNS, 'tipo', CONSULTATION_TYPES
+        source = ('FROM consultas c JOIN pacientes p ON p.paciente_id=c.paciente_id '
+                  'JOIN personal pe ON pe.personal_id=c.medico_id ')
+        selection = ('c.consulta_id,c.cita_id,c.paciente_id,p.expediente_clinico,'
+                     "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
+                     "c.medico_id,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
+                     'c.fecha,c.tipo,c.motivo,c.notas,c.peso_kg,c.talla_cm,c.temperatura_c')
+        order = 'c.fecha DESC,c.consulta_id DESC'
+        search_fields = 'c.consulta_id,p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno,c.motivo,c.notas'
+    clauses, params = [], []
+    if first is not None:
+        clauses.append('c.fin>%s' if kind == 'citas' else 'c.fecha>=%s')
+        params.append(first[1])
+    if last is not None:
+        clauses.append('c.inicio<%s' if kind == 'citas' else 'c.fecha<%s')
+        params.append(last[2])
+    if estado is not None:
+        clauses.append('c.estado=%s'); params.append(estado)
+    if tipo is not None:
+        clauses.append('c.tipo=%s'); params.append(tipo)
+    if patient_id is not None:
+        clauses.append('c.paciente_id=%s'); params.append(patient_id)
+    if doctor_id is not None:
+        clauses.append('c.medico_id=%s'); params.append(doctor_id)
+    if search:
+        clauses.append("LOCATE(%s,CONCAT_WS(' '," + search_fields + '))>0')
+        params.append(search)
+    where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
+    with service._connection() as conn, conn.cursor() as cursor:
+        cursor.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
+        try:
+            cursor.execute('SELECT c.' + group_field + ',COUNT(*) AS n ' + source + where
+                           + ' GROUP BY c.' + group_field, tuple(params))
+            counts = dict.fromkeys(groups, 0)
+            for row in cursor.fetchall():
+                counts[row[group_field]] = int(row['n'])
+            cursor.execute('SELECT ' + selection + ' ' + source + where + ' ORDER BY '
+                           + order + ' LIMIT %s OFFSET %s', tuple(params) + (limit, offset))
+            return {'kind': kind, 'date_from': first[0] if first else None,
+                    'date_to': last[0] if last else None,
+                    'columns': list(columns), 'rows': list(cursor.fetchall()),
+                    'total': sum(counts.values()), 'limit': limit, 'offset': offset,
+                    'counts': counts}
         finally:
             conn.rollback()

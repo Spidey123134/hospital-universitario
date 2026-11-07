@@ -20,15 +20,22 @@ from PIL import ImageGrab
 from app_hospital import main as ui
 from app_hospital.catalog import TABLES
 from app_hospital.ui_widgets import DatePickerDialog
+from app_hospital.reference_picker import ReferencePicker
 from app_hospital.tests.audit_data import scan_service
 
 ROOT=Path(__file__).resolve().parents[1]
+# Cuentas ficticias creadas exclusivamente en las bases UUID de esta prueba.
+QA_SUPERUSER='qa.superuser'
+QA_RECEPTION='qa.recepcion'
+QA_APP_PASSWORD='SoloPrueba_UI_2026'
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--host',default='127.0.0.1'); parser.add_argument('--port',type=int,default=3306)
+    parser.add_argument('--host',default='127.0.0.1'); parser.add_argument('--port',type=int,default=33087)
     parser.add_argument('--user',required=True)
     args=parser.parse_args()
+    if args.host!='127.0.0.1' or args.port!=33087:
+        parser.error('Este recorrido utiliza exclusivamente la instancia aislada 127.0.0.1:33087.')
     database='hospital_prueba_'+uuid.uuid4().hex
     checks=[]; dialogs=[]; owned=False; copy_database=None; copy_owned=False
     capture_dir=ROOT/'capturas'; capture_dir.mkdir(exist_ok=True)
@@ -53,6 +60,21 @@ def main():
         handle=int(app.wm_frame(),0)
         if not handle: raise AssertionError('No se pudo identificar la ventana propia para la captura.')
         ImageGrab.grab(window=handle).save(capture_dir/name)
+    def login_as(username,bootstrap=False):
+        window=app.login_window
+        if not window.winfo_exists(): raise AssertionError('No se abrió la ventana de acceso de prueba.')
+        window.username_var.set(username)
+        window.password_var.set(QA_APP_PASSWORD)
+        if bootstrap: window.confirmation_var.set(QA_APP_PASSWORD)
+        window.submit(); wait(app)
+        if app.service is None: raise AssertionError('La cuenta de prueba no pudo abrir el hospital.')
+    def wait_picker(picker,timeout=15):
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            app.update()
+            if not picker._pending: return
+            time.sleep(.015)
+        raise AssertionError('La lista de prueba no terminó su búsqueda.')
     def fully_visible(widget,window):
         window.update_idletasks()
         return bool(widget.winfo_ismapped()) and widget.winfo_width()>1 and widget.winfo_height()>1 and widget.winfo_rootx()>=window.winfo_rootx() and widget.winfo_rooty()>=window.winfo_rooty() and widget.winfo_rootx()+widget.winfo_width()<=window.winfo_rootx()+window.winfo_width() and widget.winfo_rooty()+widget.winfo_height()<=window.winfo_rooty()+window.winfo_height()
@@ -82,9 +104,22 @@ def main():
             check('Probar conexion desde boton funciona',not [x for x in dialogs if x[0]=='error'],str(dialogs[-1:]))
             app.install_demo(); owned=True; wait(app,300)
             check('Crear base desde interfaz funciona',not [x for x in dialogs if x[0]=='error'],str(dialogs[-1:]))
+            with connection.cursor() as cur:
+                installation_counts={}
+                for table in TABLES:
+                    cur.execute('SELECT COUNT(*) FROM `'+database+'`.`'+table+'`')
+                    installation_counts[table]=cur.fetchone()[0]
+            check('La instalación contiene 789 registros antes de configurar cuentas',sum(installation_counts.values())==789)
             app.open_hospital(); wait(app)
+            check('Antes del acceso no hay sesión ni datos clínicos visibles',app.service is None and not app.record_grid.rows and not app.agenda_view.grid.rows and not app.clinical_view.grid.rows and not app.admin_view.grid.rows and not app.user_view.grid.rows)
+            check('La primera apertura solicita configurar el superusuario',app.login_window.title()=='Crear superusuario' and bool(app.login_window.person_var.get()))
+            capture(app.login_window,'14_acceso_hospital.png')
+            login_as(QA_SUPERUSER,bootstrap=True)
+            check('El acceso crea una sesión real de superusuario',app.service.require_login and app.service.session.username==QA_SUPERUSER and 'ADMINISTRACION' in app.service.session.roles and 'Superusuario' in app.access_mode.get())
             check('La interfaz abre 36 tablas',len(app.catalog)==36)
-            check('Las seis secciones principales incluyen Agenda',len(app.tabs.tabs())==6 and 'Agenda' in app.pages)
+            initial_patient_ids={row['paciente_id'] for row in app.record_grid.rows}
+            check('La primera lista conserva los treinta pacientes iniciales',len(initial_patient_ids)==30 and 1 in initial_patient_ids and app.service.counts()['pacientes']==30)
+            check('Las siete secciones principales incluyen Agenda y Administración',len(app.tabs.tabs())==7 and 'Agenda' in app.pages and 'Administración' in app.pages)
             check('Al abrir se pliega la conexion y queda el estado conectado',not app.connection.winfo_ismapped() and not app._connection_visible and 'Conectado' in app.connection_badge.get())
             app.connection_button.invoke(); app.update()
             check('Configurar conexion permite revisar los campos sin cambiar la base',app.connection.winfo_ismapped() and app.connection_vars['database'].get()==database)
@@ -122,7 +157,8 @@ def main():
             check('La correccion manual restaura el paciente de la copia y deja cero marcadores',next(row for row in app.service.browse('pacientes',limit=200)['rows'] if row['paciente_id']==1)==patient_before and scan_service(app.service.settings)['matching_cells']==0)
             first_doctor=next(row for row in app.service.browse('personal',limit=200)['rows'] if row['personal_id']==1)
             check('La instalacion muestra Elena y su correo coherente',first_doctor['nombre']=='Elena' and first_doctor['apellido_paterno']=='Márquez' and first_doctor['email']=='elena.marquez.1@example.com')
-            check('Inicio muestra 789 registros',app.card_vars['_total'].get()=='789')
+            current_counts=app.service.counts()
+            check('Inicio incluye la cuenta y el rol del superusuario recién creado',app.card_vars['_total'].get()=='791' and current_counts['usuarios']==installation_counts['usuarios']+1 and current_counts['usuario_roles']==installation_counts['usuario_roles']+1)
             check('Todas las tablas se muestran con registros','0 tablas vacías' in app.count_summary.get())
             check('Los botones de respaldo son visibles en Inicio',app.backup_button.winfo_ismapped() and app.restore_button.winfo_ismapped() and app.backup_button.winfo_y()+app.backup_button.winfo_height()<=app.backup_button.master.winfo_height())
             check('Inicio mantiene el detalle tecnico plegado',not app.detail_frame.winfo_ismapped() and not app._detail_visible)
@@ -134,7 +170,7 @@ def main():
             app.geometry('1020x700+30+20'); app.update()
             check('En 1020x700 Completar datos queda visible en Inicio',fully_visible(app.cleanup_button,app))
             check('En 1020x700 las tres acciones de mantenimiento quedan visibles',all(fully_visible(w,app) for w in (app.backup_button,app.restore_button,app.cleanup_button)))
-            check('En 1020x700 las cinco tareas de Inicio quedan visibles',len(app.home_actions)==5 and all(fully_visible(button,app) for button,_writes in app.home_actions))
+            check('En 1020x700 las nueve tareas de Inicio quedan visibles',len(app.home_actions)==9 and all(fully_visible(button,app) for button,_writes in app.home_actions))
             next(button for button,_writes in app.home_actions if button.cget('text')=='Nuevo paciente').invoke(); wait(app)
             check('Nuevo paciente desde Inicio abre su formulario sin guardar',app.current_table=='pacientes' and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30)
             app.active_form_window.geometry('720x500'); app.update()
@@ -158,7 +194,7 @@ def main():
             check('Pacientes resume cinco columnas y conserva todos los datos originales',visible==('expediente_clinico','nombre','fecha_nacimiento','telefono','activo') and len(app.record_grid.rows[0])==len(app.record_grid.columns) and all(key in app.record_grid.rows[0] for key in ('paciente_id','apellido_paterno','email','domicilio')))
             first_patient=app.record_grid.rows[0]
             values=app.record_grid.tree.item('0','values')
-            check('Pacientes muestra nombre completo y estado comprensible',values[app.record_grid.columns.index('nombre')]==' '.join(first_patient[k] for k in ('nombre','apellido_paterno','apellido_materno')) and values[app.record_grid.columns.index('activo')]=='Activo' and first_patient['nombre']=='Daniela')
+            check('Pacientes muestra nombres completos y conserva pacientes iniciales',values[app.record_grid.columns.index('nombre')]==' '.join(first_patient[k] for k in ('nombre','apellido_paterno','apellido_materno')) and values[app.record_grid.columns.index('activo')]=='Activo' and {row['paciente_id'] for row in app.record_grid.rows}==initial_patient_ids)
             app.all_columns_button.invoke(); app.update()
             check('Todas las columnas permite consultar la tabla completa',tuple(app.record_grid.tree.cget('displaycolumns'))==tuple(app.record_grid.columns))
             app.all_columns_button.invoke(); app.update()
@@ -172,7 +208,9 @@ def main():
             capture(app,'03_pacientes.png')
             # Agenda: usa las quince citas conocidas del aporte del equipo.
             agenda=app.agenda_view
-            agenda.date_var.set('2026-10-10'); app.open_agenda(); wait(app)
+            app.open_agenda(clear=True); wait(app)
+            check('Agenda inicial muestra todas las citas sin memorizar nombres o fechas',agenda._result['total']==54 and agenda.date_var.get()=='' and agenda.patient_var.get()=='Todos los pacientes')
+            agenda.date_var.set('2026-10-10'); agenda.end_date_var.set('2026-10-10'); app.open_agenda(); wait(app)
             check('Agenda muestra las quince citas del 10 de octubre',len(agenda.grid.rows)==15 and agenda._result['total']==15 and all(row['inicio'].date()==date(2026,10,10) for row in agenda.grid.rows))
             app.geometry('1020x700+30+20'); app.update()
             check('Agenda mantiene consulta y acciones visibles en 1020x700',all(fully_visible(widget,app) for widget in (agenda.load_button,agenda.open_button,agenda.new_button,agenda.export_button,agenda.previous_button,agenda.next_button)))
@@ -242,9 +280,17 @@ def main():
                 check('Una fecha imposible se rechaza antes de enviar a MySQL',not create.called and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30 and any(d[0]=='error' and 'Fecha de nacimiento' in d[2] for d in dialogs[previous_dialogs:]))
             del dialogs[previous_dialogs:]
             form.controls['fecha_nacimiento'].delete(0,'end'); form.controls['fecha_nacimiento'].insert(0,sample['fecha_nacimiento'])
+            form.controls['email'].delete(0,'end'); form.controls['email'].insert(0,'daniela.sin.arroba.example.com')
+            previous_dialogs=len(dialogs)
+            with patch.object(app.service,'create',wraps=app.service.create) as create:
+                form.save(); app.update()
+                check('El correo sin arroba se rechaza antes de enviar a MySQL',not create.called and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30 and any(item[0]=='error' and ('correo' in item[2].casefold() or '@' in item[2]) for item in dialogs[previous_dialogs:]))
+            del dialogs[previous_dialogs:]
+            form.controls['email'].delete(0,'end'); form.controls['email'].insert(0,sample['email'])
             capture(app.active_form_window,'04_nuevo_paciente.png')
             form.save(); wait(app)
             check('Formulario guarda paciente en MySQL',app.service.counts()['pacientes']==31)
+            check('El paciente nuevo aparece primero y seleccionado sin ocultar los anteriores',app.record_grid.rows[0]['expediente_clinico']=='UNI-PRUEBA-001' and app.record_grid.selected()['expediente_clinico']=='UNI-PRUEBA-001' and initial_patient_ids.issubset({row['paciente_id'] for row in app.record_grid.rows}) and len(app.record_grid.rows)==31 and app.search.get()=='')
             app.search.set('UNI-PRUEBA-001'); app.search_records(); wait(app)
             check('Buscador encuentra el paciente',len(app.record_grid.rows)==1 and app.record_grid.rows[0]['nombre']=='Daniela')
             app.record_grid.tree.selection_set('0'); app.edit_record(); app.update()
@@ -266,7 +312,15 @@ def main():
             check('Selector conserva operacion durante una tarea',app.workflow_picker.current()==index)
             app.busy=False
             form=app.workflow_form
-            for name in ('paciente_id','medico_id'):
+            form.reference_buttons['paciente_id'].invoke(); app.update()
+            picker=next(window for window in app.winfo_children() if isinstance(window,ReferencePicker))
+            picker.search_var.set('daniela serrano'); wait_picker(picker)
+            picker_matches={pair[0] for pair in picker._rows.values()}
+            check('El selector encuentra el nombre completo y distingue pacientes homónimos por expediente',{1,31}.issubset(picker_matches) and all('Serrano' in pair[1] for pair in picker._rows.values()))
+            capture(picker,'16_selector_pacientes.png')
+            picker.tree.selection_set(next(iid for iid,pair in picker._rows.items() if pair[0]==31)); picker.select_current(); app.update()
+            check('El selector devuelve el identificador real al formulario',form.maps['paciente_id'][form.controls['paciente_id'].get()]==31)
+            for name in ('medico_id',):
                 options=form.maps[name]; selected=next(label for label,key in options.items() if int(key)==(31 if name=='paciente_id' else 1))
                 form.controls[name].set(selected)
             for name,value in {'inicio':'2030-01-15 09:00:00','fin':'2030-01-15 09:30:00','motivo':'Revisión de control'}.items():
@@ -282,14 +336,48 @@ def main():
             capture(app,'05_agendar_cita.png')
             app.save_workflow(); wait(app)
             check('Operacion de cita guarda desde ventana',app.service.counts()['citas']==55)
-            app.tabs.select(app.pages['Consultas'])
-            index=next(i for i,r in enumerate(app.reports_data) if r['name']=='recetas')
-            app.report_picker.current(index); app.show_report(); wait(app)
+            app.goto_report('recetas'); wait(app)
             check('Consulta de recetas combina nombres y detalles',len(app.report_grid.rows)==64 and 'paciente' in app.report_grid.columns)
             capture(app,'06_consulta_recetas.png')
             export=qa/'consulta.csv'
             with patch.object(ui.filedialog,'asksaveasfilename',return_value=str(export)): app.export_grid(app.report_grid)
             check('Boton exporta CSV con cabecera y64renglones',export.exists() and len(export.read_text(encoding='utf-8-sig').splitlines())==65)
+            app.open_clinical_activity(); wait(app)
+            check('Consultas médicas muestra las45consultas sin nombres ni fechas',app.clinical_view._result['total']==45 and app.clinical_view.date_var.get()=='')
+            capture(app,'12_consultas_medicas.png')
+            app.open_administration(); wait(app)
+            check('Administración muestra médicos por nombre y especialidad',len(app.admin_view.grid.rows)==18 and all('nombre_completo' in row for row in app.admin_view.grid.rows))
+            app.geometry('1020x700+30+20'); app.update()
+            check('En Administración1020x700 los botones inferiores siguen visibles',all(fully_visible(widget,app) for widget in (app.admin_view.export_button,app.admin_view.prev_button,app.admin_view.next_button)))
+            app.geometry('1280x850+30+20'); app.update(); capture(app,'10_administracion.png')
+            app.new_doctor(); wait(app)
+            doctor_form=app.active_form
+            for field,value in dict(numero_empleado='QA-MED-001',nombre='Andrea',apellido_paterno='Control',apellido_materno='Interfaz',cedula_profesional='900000001').items():
+                doctor_form.controls[field].delete(0,'end'); doctor_form.controls[field].insert(0,value)
+            for field in ('departamento_id','especialidad_id'):
+                doctor_form.controls[field].set(next(iter(doctor_form.maps[field])))
+            app.update(); capture(app.active_form_window,'11_nuevo_medico.png')
+            doctor_form.save(); wait(app)
+            check('Un solo formulario guarda personal médico y especialidad',app.service.counts()['medicos']==19 and len(app.admin_view.grid.rows)==1 and app.admin_view.grid.rows[0]['cedula_profesional']=='900000001')
+            created_doctor=app.admin_view.grid.rows[0]['medico_id']
+            app.open_agenda(clear=True); wait(app)
+            check('El médico recién creado aparece en los filtros sin reiniciar',created_doctor in app.agenda_view.doctor_map.values())
+            capture(app,'13_agenda_completa.png')
+            app.goto_workflow('agendar_cita'); wait(app)
+            check('El médico recién creado se puede elegir al agendar',created_doctor in app.workflow_form.maps['medico_id'].values())
+            app.open_users(); wait(app)
+            check('El superusuario abre el catálogo real de cuentas',app.user_view.grid.rows and app.service.can('users') and str(app.administration_tabs.tab(app.users_page,'state'))=='normal')
+            app.user_view.new_button.invoke(); wait(app)
+            user_form=app.active_form
+            check('El formulario de usuario muestra personas y roles para elegir',bool(user_form.staff_map) and bool(user_form.role_vars))
+            person=next((label for label in user_form.staff_map if 'RECEPCION' in label),next(iter(user_form.staff_map)))
+            user_form.personal_var.set(person); user_form.username_var.set(QA_RECEPTION)
+            user_form.password_var.set(QA_APP_PASSWORD); user_form.confirmation_var.set(QA_APP_PASSWORD)
+            reception_role=next(role_id for role_id,name,_description in app.service.user_account_options()['roles'] if name=='RECEPCION')
+            user_form.role_vars[reception_role].set(True)
+            capture(app.active_form_window,'15_nuevo_usuario.png')
+            user_form.save(); wait(app)
+            check('Usuarios guarda una cuenta de recepción y su rol sin mostrar contraseñas',len(app.user_view.grid.rows)==1 and app.user_view.grid.rows[0]['nombre_usuario']==QA_RECEPTION and app.user_view.grid.rows[0]['roles']=='RECEPCION' and 'password_hash' not in app.user_view.grid.columns)
             backup=qa/('respaldo_'+uuid.uuid4().hex+'.hospital.json')
             with patch.object(ui.filedialog,'asksaveasfilename',return_value=str(backup)): app.backup()
             wait(app)
@@ -310,8 +398,23 @@ def main():
             check('Restaurar cambia al destino solo despues de crear la copia',app.connection_vars['database'].get()==copy_database and app.service.settings.database==original_database)
             check('La restauracion conserva la base original',app.service.counts()['pacientes']==31 and app.service.counts()['citas']==55)
             app.open_hospital(); wait(app)
+            check('La copia restaurada requiere iniciar sesión y mantiene ocultas las tablas',app.service is None and not app.record_grid.rows and app.login_window.title()=='Entrar al hospital')
+            login_as(QA_SUPERUSER)
             check('La restauracion desde el boton conserva los datos',app.service.counts()['pacientes']==31 and app.service.counts()['citas']==55)
             check('Al abrir una base se limpian los formularios anteriores',app.workflow_current is None and app.workflow_form is None and not app.report_grid.rows)
+            app.toggle_session(); app.update()
+            check('Cerrar sesión limpia todas las listas y deja los datos guardados',app.service is None and not app.catalog and not app.record_grid.rows and not app.agenda_view.grid.rows and not app.clinical_view.grid.rows and not app.admin_view.grid.rows and not app.user_view.grid.rows and not app.report_grid.rows)
+            app.toggle_session(); wait(app)
+            check('Volver a abrir muestra acceso normal sin repetir la configuración inicial',app.service is None and app.login_window.title()=='Entrar al hospital')
+            login_as(QA_RECEPTION)
+            check('Recepción inicia una sesión real con su rol',app.service.session.username==QA_RECEPTION and app.service.session.roles==frozenset({'RECEPCION'}))
+            doctor_button=next(button for button,_writes in app.home_actions if button.cget('text')=='Nuevo médico')
+            check('Recepción no puede administrar médicos ni cuentas',str(doctor_button.cget('state'))=='disabled' and str(app.administration_tabs.tab(app.users_page,'state'))=='disabled' and not app.service.can('users'))
+            app.new_patient(); wait(app)
+            check('Recepción puede abrir el alta de pacientes sin guardar cambios',app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==31 and str(app.new_button.cget('state'))=='normal')
+            app.active_form.close(); app.update()
+            app.toggle_session(); app.update(); app.toggle_session(); wait(app); login_as(QA_SUPERUSER)
+            check('El superusuario puede volver a entrar tras la sesión de recepción',app.service.session.username==QA_SUPERUSER and app.service.can('users') and app.service.counts()['pacientes']==31)
             app.connection_vars['password'].set(''); app.destroy(); app=None
     except Exception as error:
         checks.append({'nombre':'Recorrido completo de interfaz','correcta':False,'detalle':type(error).__name__+': '+str(error)})
@@ -327,10 +430,10 @@ def main():
         with connection.cursor() as cur:
             cur.execute('SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name=%s',(database,))
             checks.append({'nombre':'Solo se elimina la base UUID propia','correcta':cur.fetchone()[0]==0,'detalle':database})
-        checks.append({'nombre':'La base hospital_universitario del usuario conserva todas sus filas','correcta':snapshot_original()==original_before,'detalle':'Comparación SHA-256 antes y después en las 36 tablas; no se publican filas.'})
+        checks.append({'nombre':'La base hospital_universitario no cambia en la instancia aislada','correcta':snapshot_original()==original_before,'detalle':'Servidor exclusivo 127.0.0.1:33087; no se conectó al servicio MySQL del usuario.'})
         connection.close()
     passed=sum(x['correcta'] for x in checks)
-    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/patient_views.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
+    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/patient_views.py','app_hospital/activity_views.py','app_hospital/admin_views.py','app_hospital/doctor_registration.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/authentication.py','app_hospital/login_views.py','app_hospital/user_accounts.py','app_hospital/reference_picker.py','app_hospital/validators.py','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
     report={'fecha_utc':datetime.now(timezone.utc).isoformat(),'estado':'APROBADO' if passed==len(checks) else 'FALLIDO','resumen':{'total':len(checks),'correctas':passed,'fallidas':len(checks)-passed},'pruebas':checks,'huellas_sha256':{name:hashlib.sha256((ROOT.parent/name).read_bytes()).hexdigest() for name in sources}}
     (ROOT.parent/'VALIDACION_INTERFAZ.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({'estado':report['estado'],'resumen':report['resumen'],'reporte':str(ROOT.parent/'VALIDACION_INTERFAZ.json')},ensure_ascii=True))

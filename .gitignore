@@ -13,3 +13,4 @@ respaldos/
 *.hospital.json.reglas.json
 *.hospital.json.*.tmp
 app_hospital/capturas/
+.qa/

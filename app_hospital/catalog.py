@@ -13,6 +13,7 @@ TABLE_GROUPS = {
 }
 TABLES = tuple(t for group in TABLE_GROUPS.values() for t in group)
 LABELS = {
+    "personal": "Personal del hospital",
     "medicos": "Médicos", "medico_especialidad": "Especialidades de cada médico",
     "contactos_emergencia": "Contactos de emergencia", "polizas": "Pólizas",
     "diagnosticos": "Diagnósticos", "consulta_diagnosticos": "Diagnósticos de consultas",
@@ -37,19 +38,21 @@ UPDATE_READONLY = {
 }
 NOTES = {
     **{t: "Se registra desde Operaciones para comprobar las reglas del hospital." for t in ROUTINE_ONLY},
-    **{t: "Catálogo de acceso del modelo académico; esta aplicación no implementa inicio de sesión de empleados." for t in ACCESS_READONLY},
+    **{t: "Esta tabla se consulta aquí. El superusuario administra las cuentas en Administración → Usuarios y roles; ADMINISTRACION corresponde a Superusuario. Las contraseñas y los enlaces no se editan como texto desde Registros." for t in ACCESS_READONLY},
     **{t: "Puede agregar registros. El historial existente se conserva sin edición desde la aplicación." for t in HISTORY_READONLY},
     "facturas": "Crear ABIERTA, agregar conceptos y después emitir desde Operaciones. El saldo se calcula automáticamente.",
     "factura_detalle": "Solo se agregan o corrigen conceptos mientras la factura está ABIERTA.",
     "receta_detalle": "Una línea ya entregada no se puede modificar. Recetar no descuenta inventario; entregar sí.",
-    "personal": "Para registrar un médico, agregue primero personal con puesto MEDICO y después su cédula en Médicos.",
+    "personal": "Aquí puedes registrar personal y actualizar sus datos de contacto y estado. Para un médico nuevo, usa Administración → Nuevo médico y completa su alta en un solo formulario.",
+    "medicos": "Directorio con nombres y especialidades. Nuevo médico abre el alta completa; Editar seleccionado permite corregir la cédula. Los datos personales y el estado se actualizan en Personal del hospital.",
+    "medico_especialidad": "Asigna una especialidad a un médico registrado. Cada médico puede tener varias; las asignaciones existentes se conservan sin edición desde la aplicación.",
 }
 
 # Fragments below are trusted constants, not SQL supplied by an operator.
 OPTION_LABELS = {
     "departamentos": ("codigo", "nombre"), "especialidades": ("nombre",),
-    "personal": ("numero_empleado", "nombre", "apellido_paterno", "puesto"),
-    "medicos": ("cedula_profesional",), "pacientes": ("expediente_clinico", "nombre", "apellido_paterno"),
+    "personal": ("numero_empleado", "nombre", "apellido_paterno", "apellido_materno", "puesto"),
+    "medicos": ("cedula_profesional",), "pacientes": ("expediente_clinico", "nombre", "apellido_paterno", "apellido_materno"),
     "aseguradoras": ("nombre",), "polizas": ("numero_poliza", "paciente_id"),
     "habitaciones": ("codigo", "edificio"), "camillas": ("codigo", "estado_operativo"),
     "citas": ("paciente_id", "medico_id", "inicio", "estado"),

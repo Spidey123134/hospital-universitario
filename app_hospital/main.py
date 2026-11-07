@@ -5,6 +5,7 @@ Ejecutar desde la carpeta del proyecto: python -m app_hospital.main
 from __future__ import annotations
 
 import csv
+import gc
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -14,12 +15,14 @@ from pathlib import Path
 import queue
 import sys
 import threading
+import unicodedata
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import webbrowser
 
 from .db import HospitalService, ServiceError, Settings
 from .ui_widgets import attach_date_picker, reference_label, sorted_rows
+from .validators import validate_email
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / 'conexion_hospital.json'
@@ -27,6 +30,19 @@ BG = '#eff4f8'
 BLUE = '#087e8b'
 INK = '#19364a'
 MUTED = '#607487'
+WORKFLOW_CATEGORIES = {
+    'Citas': ('agendar_cita', 'confirmar_cita', 'cancelar_cita'),
+    'Hospitalización': ('asignar_camilla', 'alta_hospitalaria'),
+    'Farmacia': ('registrar_movimiento', 'dispensar'),
+    'Cobros': ('emitir_factura', 'anular_factura', 'registrar_pago'),
+}
+
+
+def search_text(value):
+    return ''.join(c for c in unicodedata.normalize('NFKD', str(value).casefold())
+                   if not unicodedata.combining(c))
+
+
 FIELD_LABELS = {
     'expediente_clinico':'Expediente clínico', 'fecha_nacimiento':'Fecha de nacimiento',
     'fecha_registro':'Fecha de registro', 'apellido_paterno':'Apellido paterno',
@@ -93,9 +109,10 @@ class GridTable(ttk.Frame):
         self.tree.tag_configure('odd', background='#f0f7f9')
 
     def cell_value(self,column,row):
+        if column=='activo' and self.presentation in ('pacientes','medicos'):
+            return 'Activo' if row.get(column) else 'Inactivo'
         if self.presentation=='pacientes':
             if column=='nombre': return ' '.join(str(row.get(k) or '').strip() for k in ('nombre','apellido_paterno','apellido_materno')).strip()
-            if column=='activo': return 'Activo' if row.get(column) else 'Inactivo'
         return display(row.get(column))
 
     def sort_by(self,column):
@@ -109,7 +126,8 @@ class GridTable(ttk.Frame):
             self.tree.insert('', 'end',iid=str(index),values=[self.cell_value(c,row)[:1500] for c in self.columns],tags=('even' if index%2==0 else 'odd',))
             if row is selected: self.tree.selection_set(str(index))
         for name in self.columns:
-            label='Paciente' if self.presentation=='pacientes' and name=='nombre' else name.replace('_',' ').capitalize()
+            label=('Paciente' if self.presentation=='pacientes' and name=='nombre' else
+                   'Estado' if self.presentation in ('pacientes','medicos') and name=='activo' else name.replace('_',' ').capitalize())
             self.tree.heading(name,text=label+(' ↓' if self.sort_descending else ' ↑') if name==column else label)
 
     def selected(self):
@@ -122,6 +140,7 @@ class DataForm(ttk.Frame):
     def __init__(self, parent, fields, options, initial=None):
         super().__init__(parent, style='White.TFrame', padding=16)
         self.fields = [dict(f) for f in fields]; self.controls = {}; self.maps = {}; self.options = options
+        self.reference_pairs={}; self.reference_buttons={}
         self.boolean_fields = set()
         self._hint_labels=[]
         self.initial = initial or {}
@@ -157,8 +176,10 @@ class DataForm(ttk.Frame):
                 widget = ttk.Combobox(box, state='readonly', width=55)
                 widget.grid(row=0, column=0, sticky='ew')
                 self.maps[name] = {}
-                def load_reference(field=field, widget=widget, filter_value='', selected=value, required=required):
-                    pairs = options(field, filter_value)
+                reference_count=tk.StringVar()
+                def load_reference(field=field, widget=widget, filter_value='', selected=value, required=required, count=reference_count):
+                    pairs = list(options(field, filter_value))
+                    self.reference_pairs[field['name']]=pairs
                     choices = [''] if not required else []
                     mapping = {}
                     for key, text in pairs:
@@ -170,6 +191,8 @@ class DataForm(ttk.Frame):
                         mapping[shown] = selected; choices.insert(0,shown)
                     self.maps[field['name']] = mapping
                     widget.configure(values=choices)
+                    count.set(f'{len(mapping)} opciones disponibles. Despliega la lista para elegir.' if mapping
+                              else 'No hay opciones con ese filtro. Pulsa Ver opciones para quitar la búsqueda.')
                     if selected is not None:
                         match = next((label for label, key in mapping.items() if str(key)==str(selected)), '')
                         widget.set(match)
@@ -183,7 +206,38 @@ class DataForm(ttk.Frame):
                         widget.set('')
                     except ServiceError as exc:
                         messagebox.showerror('No se pudo buscar', str(exc), parent=self.winfo_toplevel())
-                ttk.Button(box, text='Buscar en la lista', command=filter_reference).grid(row=1,column=1,padx=(6,0),pady=(5,0))
+                def clear_reference(search=search, widget=widget, loader=load_reference):
+                    search.delete(0,'end')
+                    try:
+                        loader(filter_value='',selected=None)
+                        widget.set('')
+                    except ServiceError as exc:
+                        messagebox.showerror('No se pudo cargar la lista',str(exc),parent=self.winfo_toplevel())
+                ttk.Button(box, text='Filtrar', command=filter_reference).grid(row=1,column=1,padx=(6,0),pady=(5,0))
+                ttk.Button(box, text='Ver opciones', command=clear_reference).grid(row=1,column=2,padx=(6,0),pady=(5,0))
+                ttk.Label(box,textvariable=reference_count,style='Hint.TLabel',wraplength=480).grid(row=2,column=0,columnspan=3,sticky='w',pady=(4,0))
+                def choose_reference(field=field, widget=widget):
+                    from .reference_picker import show_reference_picker
+                    app=self._root()
+                    if getattr(app,'busy',False) is True: return
+                    source=getattr(app,'service',None)
+                    def query(term):
+                        if source is not None and getattr(app,'service',source) is not source:
+                            raise ValueError('La conexión cambió; vuelve a abrir el formulario.')
+                        return options(field,term)
+                    def chosen(key,text):
+                        if not widget.winfo_exists(): return
+                        if source is not None and getattr(app,'service',source) is not source: return
+                        shown=reference_label(key,text)
+                        self.maps[field['name']][shown]=key
+                        current=list(widget.cget('values'))
+                        if shown not in current: current.append(shown); widget.configure(values=current)
+                        widget.set(shown)
+                    return show_reference_picker(self.winfo_toplevel(),'Elegir '+field.get('label',field['name']),
+                        self.reference_pairs.get(field['name'],[]),chosen,loader=query)
+                picker_button=ttk.Button(box,text='Elegir de lista',command=choose_reference)
+                picker_button.grid(row=0,column=1,columnspan=2,padx=(6,0),sticky='ew')
+                self.reference_buttons[name]=picker_button
             elif boolean:
                 choices = ['No', 'Sí']
                 if not required: choices.insert(0, '')
@@ -258,6 +312,8 @@ class DataForm(ttk.Frame):
         maximum = field.get('max_length')
         if maximum is not None and len(value) > int(maximum):
             raise ValueError(f'{label}: permite hasta {maximum} caracteres.')
+        if name=='email':
+            return validate_email(value)
         choices = field.get('enum_values', field.get('choices', []))
         if choices and value not in [str(choice) for choice in choices]:
             raise ValueError(label+': elige una opción de la lista.')
@@ -283,8 +339,10 @@ class HospitalApp(tk.Tk):
         self.geometry('1280x850'); self.minsize(1020,700)
         self.configure(bg=BG)
         self.service=None; self.busy=False; self.read_only=False; self.current_table=None; self.offset=0
+        self._auth_service=None
         self.catalog=[]; self.metadata={}; self.workflows_data=[]
         self._jobs=queue.Queue(); self._busy_widget_states=[]; self._counts_dirty=False; self._closing=False
+        self._pending_page_load=False
         self._setup_styles()
         header=ttk.Frame(self,style='White.TFrame',padding=(24,14)); header.pack(fill='x')
         mark=tk.Canvas(header,width=38,height=38,bg='white',highlightthickness=0)
@@ -296,13 +354,14 @@ class HospitalApp(tk.Tk):
         ttk.Label(brand,text='Hospital universitario',style='Brand.TLabel').pack(anchor='w')
         ttk.Label(brand,text='Pacientes, atención y administración · Proyecto académico',style='WhiteHint.TLabel').pack(anchor='w',pady=(2,0))
         self.connection_badge=tk.StringVar(value='Sin conexión')
+        self.access_mode=tk.StringVar(value='')
         self.connection_button=ttk.Button(header,text='Configurar conexión',command=self.toggle_connection)
         self.connection_button.pack(side='right')
         ttk.Label(header,textvariable=self.connection_badge,style='Badge.TLabel',padding=(10,6)).pack(side='right',padx=14)
         self.connection=ttk.Frame(self,style='White.TFrame',padding=(16,12)); self.connection.pack(fill='x',padx=20,pady=(10,0))
         self._connection_visible=True
         self.connection_vars={}; self.connection_entries=[]
-        labels=[('host','Servidor','127.0.0.1',18),('port','Puerto','3306',7),('user','Usuario','root',15),('password','Contraseña','',18),('database','Base de datos','hospital_universitario',29)]
+        labels=[('host','Servidor','127.0.0.1',18),('port','Puerto','3306',7),('user','Usuario de MySQL','root',15),('password','Contraseña de MySQL','',18),('database','Base de datos','hospital_universitario',29)]
         saved=self._read_config()
         for i,(name,label,default,width) in enumerate(labels):
             ttk.Label(self.connection,text=label,style='White.TLabel').grid(row=0,column=i,sticky='w',padx=(0,12))
@@ -321,11 +380,13 @@ class HospitalApp(tk.Tk):
         self.statusline=ttk.Frame(self,padding=(22,9)); self.statusline.pack(fill='x')
         self.status_label=ttk.Label(self.statusline,textvariable=self.status,wraplength=850,style='Status.TLabel'); self.status_label.pack(side='left',fill='x',expand=True)
         self.progress=ttk.Progressbar(self.statusline,mode='indeterminate',length=90); self.progress.pack(side='right',padx=(10,0))
+        self.session_button=ttk.Button(self.statusline,text='Iniciar sesión',command=self.toggle_session)
+        self.session_button.pack(side='right',padx=(8,0))
         self.tabs=ttk.Notebook(self); self.tabs.pack(fill='both',expand=True,padx=20,pady=(0,16))
         self.pages={}
-        for label in ('Inicio','Registros','Agenda','Operaciones','Consultas','Guía'):
+        for label in ('Inicio','Registros','Agenda','Operaciones','Consultas','Administración','Guía'):
             frame=ttk.Frame(self.tabs,padding=16); self.tabs.add(frame,text=label); self.pages[label]=frame
-        self._build_home(); self._build_records(); self._build_agenda(); self._build_operations(); self._build_reports(); self._build_help()
+        self._build_home(); self._build_records(); self._build_agenda(); self._build_operations(); self._build_reports(); self._build_administration(); self._build_help()
         self.tabs.bind('<<NotebookTabChanged>>',self._on_tab_changed)
         self.bind('<Control-f>',self.focus_search)
         self._poll_after=self.after(80,self._poll)
@@ -384,27 +445,46 @@ class HospitalApp(tk.Tk):
     def _set_ui_busy(self,busy):
         if busy: self.progress.pack(side='right',padx=(10,0))
         else: self.progress.pack_forget()
-        connected=self.service is not None
+        connected=self._session_active()
+        self.session_button.configure(text='Cerrar sesión' if connected else 'Iniciar sesión',state='disabled' if busy else 'normal')
         self._show_home_for_connection(connected)
         for button in (self.test_button,self.install_button,self.open_button,self.connection_button):
             button.configure(state='disabled' if busy else 'normal')
         for entry in self.connection_entries: entry.configure(state='disabled' if busy else 'normal')
-        for picker in (self.module_picker,self.table_picker,self.workflow_picker,self.report_picker):
+        for picker in (self.module_picker,self.table_picker,self.workflow_picker,self.workflow_category_picker,self.report_picker):
             picker.configure(state='disabled' if busy else 'readonly')
+        for entry in (self.workflow_search_entry,self.report_search_entry):
+            entry.configure(state='disabled' if busy else 'normal')
+        for button in self.workflow_filter_buttons + self.report_filter_buttons:
+            button.configure(state='disabled' if busy or not connected else 'normal')
+        can_add=any(table.get('can_create') for table in self.catalog)
+        self.choose_record_button.configure(state='disabled' if busy or not connected or self.read_only or not can_add else 'normal')
+        self.report_prev_button.configure(state='normal' if connected and not busy and self.report_offset>0 else 'disabled')
+        self.report_next_button.configure(state='normal' if connected and not busy and self.report_offset+len(self.report_grid.rows)<self.report_total else 'disabled')
         for button,writes in self.home_actions:
-            button.configure(state='disabled' if busy or not connected or (writes and self.read_only) else 'normal')
+            permission={'Nuevo paciente':self._allowed('create','pacientes'),'Nuevo médico':self._allowed('doctor'),
+                        'Agregar otro registro':can_add,'Agendar cita':self._allowed('workflow','agendar_cita')}.get(button.cget('text'),True)
+            button.configure(state='disabled' if busy or not connected or not permission or (writes and self.read_only) else 'normal')
         self.workflow_save_button.configure(state='disabled' if busy or not connected or self.read_only or self.workflow_form is None else 'normal')
-        self.cleanup_button.configure(state='disabled' if busy or not connected or self.read_only else 'normal')
+        self.cleanup_button.configure(state='disabled' if busy or not connected or self.read_only or not self._allowed('admin') else 'normal')
         self.patient_record_button.configure(state='disabled' if busy or not connected or self.current_table!='pacientes' else 'normal')
-        self.patient_appointment_button.configure(state='disabled' if busy or not connected or self.current_table!='pacientes' or self.read_only else 'normal')
+        self.patient_appointment_button.configure(state='disabled' if busy or not connected or self.current_table!='pacientes' or self.read_only or not self._allowed('workflow','agendar_cita') else 'normal')
         self.agenda_view.set_connected(connected)
         self.agenda_view.set_busy(busy)
-        self.backup_button.configure(state='disabled' if busy or not connected else 'normal')
-        self.restore_button.configure(state='disabled' if busy else 'normal')
+        for view in (self.clinical_view,self.admin_view,self.user_view):
+            view.set_connected(connected)
+            view.set_busy(busy)
+        can_users=connected and self._allowed('users')
+        if not can_users and self.administration_tabs.select()==str(self.users_page):
+            self.administration_tabs.select(self.admin_main_page)
+        self.administration_tabs.tab(self.users_page,state='normal' if can_users else 'disabled')
+        self.access_mode.set(self._session_summary() if connected else '')
+        self.backup_button.configure(state='disabled' if busy or not connected or not self._allowed('admin') else 'normal')
+        self.restore_button.configure(state='disabled' if busy or not connected or self.read_only or not self._allowed('admin') else 'normal')
         self._update_patient_actions()
         info=next((table for table in self.catalog if table['name']==self.current_table),{})
-        self.new_button.configure(state='normal' if connected and not busy and info.get('can_create') else 'disabled')
-        self.edit_button.configure(state='normal' if connected and not busy and info.get('can_update') else 'disabled')
+        self.new_button.configure(state='normal' if connected and not busy and not self.read_only and info.get('can_create') else 'disabled')
+        self.edit_button.configure(state='normal' if connected and not busy and not self.read_only and info.get('can_update') else 'disabled')
         self.view_button.configure(state='normal' if connected and not busy and self.record_grid.rows else 'disabled')
         if busy:
             self._busy_widget_states=[]
@@ -425,9 +505,15 @@ class HospitalApp(tk.Tk):
             self._busy_widget_states=[]
 
     def _on_tab_changed(self,event=None):
-        if self.busy or self.service is None: return
+        if not self._session_active(): return
+        if self.busy:
+            self._pending_page_load=True
+            return
+        self._pending_page_load=False
         selected=self.tabs.select()
         if selected==str(self.pages['Agenda']): self.agenda_view.load()
+        elif selected==str(self.pages['Administración']): self._load_administration_page()
+        elif selected==str(self.pages['Consultas']): self._load_consultation_page()
         elif selected==str(self.pages['Inicio']) and self._counts_dirty: self.refresh_counts()
 
     def focus_search(self,event=None):
@@ -464,44 +550,147 @@ class HospitalApp(tk.Tk):
 
     def _poll(self):
         if self._closing: return
+        owners=getattr(self,'_pending_ui_jobs',{})
         try:
             while True:
-                ok,value,callback=self._jobs.get_nowait()
+                token,ok,value=self._jobs.get_nowait()
+                owner=owners.get(token)
+                if owner is None: continue
+                if owner[2].is_alive():
+                    # The worker must release its task/traceback before Tk can
+                    # release the UI-owned callback and its captured widgets.
+                    self._jobs.put((token,ok,value))
+                    break
+                task,callback,_thread=owners.pop(token)
+                owner=None; task=None
                 self.busy=False; self.progress.stop(); self._set_ui_busy(False)
-                if ok:
-                    try:
-                        previous_status=self.status.get()
-                        callback(value)
-                        if not self.busy and self.status.get()==previous_status:
-                            self.status.set('Listo.')
-                    except (ServiceError,ValueError,OSError) as exc: self._error(str(exc))
-                    except tk.TclError:
-                        self.status.set('La operación terminó. Pulsa Actualizar para volver a cargar los datos de la ventana.')
-                else: self._error(value)
+                try:
+                    if ok:
+                        try:
+                            previous_status=self.status.get()
+                            callback(value)
+                            if not self.busy and self.status.get()==previous_status:
+                                self.status.set('Listo.')
+                        except (ServiceError,ValueError,OSError) as exc: self._error(str(exc))
+                        except tk.TclError:
+                            self.status.set('La operación terminó. Pulsa Actualizar para volver a cargar los datos de la ventana.')
+                    else: self._error(value)
+                finally:
+                    # Closed forms contain callback/Variable cycles. Finalize
+                    # them here, on their Tcl interpreter's owning thread.
+                    callback=None; value=None; _thread=None
+                    gc.collect()
+                if self._pending_page_load and not self.busy:
+                    self._pending_page_load=False
+                    self._on_tab_changed()
         except queue.Empty: pass
-        self._poll_after=self.after(80,self._poll)
+        if not self._closing: self._poll_after=self.after(80,self._poll)
 
     def _run(self,label,task,callback):
+        if self._closing: return
         if self.busy:
             self.status.set('Espera a que termine la operación actual.'); return
         self.busy=True; self.status.set(label); self.progress.start(12)
         self._set_ui_busy(True)
-        def worker():
-            try: self._jobs.put((True,task(),callback))
-            except (ServiceError,ValueError,OSError) as exc: self._jobs.put((False,str(exc),callback))
+        # Collect previously closed forms before a provider's allocations can
+        # trigger cyclic collection on a background thread. Automatic GC stays on.
+        gc.collect()
+        owners=getattr(self,'_pending_ui_jobs',None)
+        if owners is None:
+            owners={}; self._pending_ui_jobs=owners
+        token=object()
+        def worker(jobs,operation,job_token):
+            # No self or UI callback is captured or placed in the result queue.
+            try: jobs.put((job_token,True,operation()))
+            except (ServiceError,ValueError,OSError) as exc: jobs.put((job_token,False,str(exc)))
             except Exception:
-                self._jobs.put((False,'Ocurrió un error inesperado. Revisa la conexión y vuelve a abrir el programa. No se guardó información de contraseña en registros.',callback))
-        threading.Thread(target=worker,daemon=True).start()
+                jobs.put((job_token,False,'Ocurrió un error inesperado. Revisa la conexión y vuelve a abrir el programa. No se guardó información de contraseña en registros.'))
+        thread=threading.Thread(target=worker,args=(self._jobs,task,token),daemon=True)
+        owners[token]=(task,callback,thread)
+        try: thread.start()
+        except Exception:
+            owners.pop(token,None)
+            self.busy=False; self.progress.stop(); self._set_ui_busy(False)
+            raise
 
     def _error(self,text):
         self.status.set('No se completó la operación. '+text)
         messagebox.showerror('Revisa estos datos',text,parent=self)
+        if self.service is not None and getattr(self.service,'require_login',False) and getattr(self.service,'session',None) is None:
+            self._clear_session_data()
+            self.status.set('Tu sesión terminó o sus permisos cambiaron. Pulsa Iniciar sesión para entrar de nuevo.')
 
     def _require_service(self):
         if self.service is None: raise ValueError('Primero pulsa Abrir hospital.')
+        if not self._session_active(): raise ValueError('Inicia sesión con tu usuario del hospital.')
         # A form must not silently switch databases when the connection boxes change.
         if self._settings()!=self.service.settings: raise ValueError('Cambiaste la conexión. Pulsa Abrir hospital para trabajar con esos datos.')
         return self.service
+
+    def _session_active(self):
+        return self.service is not None and not (getattr(self.service,'require_login',False)
+                                                 and getattr(self.service,'session',None) is None)
+
+    def _allowed(self,action,target=None):
+        if self.service is None: return False
+        permission=getattr(self.service,'can',None)
+        try: return bool(permission(action,target)) if callable(permission) else True
+        except (ServiceError,ValueError): return False
+
+    def _session_summary(self):
+        session=getattr(self.service,'session',None)
+        username=getattr(session,'username','')
+        roles=getattr(session,'roles',())
+        if not isinstance(username,str) or not isinstance(roles,(tuple,list,set,frozenset)):
+            return 'Solo consulta' if self.read_only else 'Administración del proyecto'
+        labels={'ADMINISTRACION':'Superusuario','MEDICO':'Médico','RECEPCION':'Recepción',
+                'FARMACIA':'Farmacia','LABORATORIO':'Laboratorio','ENFERMERIA':'Enfermería'}
+        names=', '.join(labels.get(role,role.title()) for role in sorted(roles))
+        return f'Sesión: {username} · {names}'+(' · conexión de solo consulta' if self.read_only else '')
+
+    def _clear_session_data(self):
+        previous=self.service
+        if previous is not None and callable(getattr(previous,'logout',None)): previous.logout()
+        self.service=None; self.catalog=[]; self.metadata={}; self.current_table=None; self.workflows_data=[]
+        self._auth_service=None
+        self._pending_page_load=False
+        for window in list(self.winfo_children()):
+            if isinstance(window,tk.Toplevel) and window.winfo_exists(): window.destroy()
+        for name in ('patient_window','details_window','active_form_window','record_chooser_window','user_form_window','login_window'):
+            window=getattr(self,name,None)
+            if window is not None and window.winfo_exists(): window.destroy()
+            setattr(self,name,None)
+        self.active_form=None
+        self.search.set(''); self.offset=0; self.all_columns.set(False)
+        self.report_search.set(''); self.workflow_search.set(''); self.workflow_category.set('Todas las acciones')
+        self.module_picker.configure(values=['Todas las áreas']); self.module_picker.set('Todas las áreas')
+        self.table_note.set('Inicia sesión para ver los registros del hospital.')
+        self.workflow_description.set('Inicia sesión para elegir una acción.'); self.workflow_filter_note.set('')
+        self.home_note.set('Inicia sesión con tu cuenta del hospital para empezar.')
+        self.count_summary.set('Todavía no hay una sesión abierta.'); self._counts_dirty=False; self._report_loaded=False
+        self._detail_visible=False; self.detail_frame.pack_forget(); self.detail_button.configure(text='Ver detalle de las 36 tablas')
+        for view in (self.agenda_view,self.clinical_view,self.admin_view,self.user_view): view.reset()
+        self.record_grid.fill([],[]); self.report_grid.fill([],[]); self.count_grid.fill([],[])
+        for value in self.card_vars.values(): value.set('—')
+        self.pagination.set(''); self.report_note.set(''); self.report_offset=self.report_total=0
+        self.reports_data=[]; self.report_picker.configure(values=()); self.report_picker.set('')
+        self.table_picker.configure(values=()); self.table_picker.set('')
+        self.workflow_picker.configure(values=()); self.workflow_picker.set('')
+        for child in self.workflow_scroll.body.winfo_children(): child.destroy()
+        self.workflow_form=None; self.workflow_current=None; self.workflow_result.set('')
+        self.read_only=False; self.connection_badge.set('Sesión cerrada')
+        self._set_ui_busy(False)
+
+    def toggle_session(self):
+        if self.busy: return
+        if self.service is None: return self.open_hospital()
+        self._clear_session_data()
+        self.status.set('Sesión cerrada. Tus datos guardados siguen en la base. Pulsa Iniciar sesión para entrar otra vez.')
+
+    def reauthenticate_user(self):
+        if self.busy: return
+        self._clear_session_data()
+        self.open_hospital()
 
     def test_connection(self):
         try: service=HospitalService(self._settings())
@@ -519,24 +708,57 @@ class HospitalApp(tk.Tk):
         self._run('Probando conexión con el servidor...',service.test_connection,success)
 
     def install_demo(self):
+        if self.service is not None and not self._allowed('admin'):
+            return self._error('Solo el superusuario puede crear otra base desde una sesión abierta.')
+        owner=self.service
         try: service=HospitalService(self._settings())
         except (ValueError,ServiceError) as exc: return self._error(str(exc))
         if not messagebox.askyesno('Crear base con ejemplos','Se creará una base NUEVA llamada '+service.settings.database+' con 36 tablas, 789 registros y los nombres y contactos completados del proyecto. Si ya existe, la aplicación se detendrá sin reemplazarla.\n\n¿Crear esta base nueva?',parent=self): return
         def success(result):
             self._save_config(); self.status.set('Base creada con ejemplos. Pulsa Abrir hospital para ver y agregar registros.')
             messagebox.showinfo('Base lista','Se creó la demostración. Pulsa Abrir hospital. En Inicio verás cuántos registros tiene cada tabla.',parent=self)
-        self._run('Creando las 36 tablas y cargando los ejemplos. Espera...',service.install_demo,success)
+        def install():
+            if owner is not None: owner._require_permission('admin')
+            return service.install_demo()
+        self._run('Creando las 36 tablas y cargando los ejemplos. Espera...',install,success)
 
     def open_hospital(self):
-        try: service=HospitalService(self._settings())
+        if self.busy: return
+        previous=getattr(self,'login_window',None)
+        if previous is not None and previous.winfo_exists():
+            previous.lift(); previous.focus_set(); return
+        try: service=HospitalService(self._settings(),require_login=True)
         except (ValueError,ServiceError) as exc: return self._error(str(exc))
+        self._clear_session_data()
+        self._auth_service=service
+        def ready(result):
+            validation,bootstrap=result
+            self._authenticate_service(service,validation,bootstrap)
+        self._run('Comprobando la conexión y el acceso al hospital...',
+            lambda:(service.validate_schema(),service.bootstrap_required()),ready)
+
+    def _authenticate_service(self,service,validation,bootstrap):
+        from .login_views import show_login
+        def authenticated(_session):
+            if self._settings()!=service.settings:
+                service.logout()
+                return self._error('La conexión cambió. Vuelve a abrir el hospital.')
+            self._finish_open_hospital(service,validation)
+        def cancelled():
+            service.logout(); self._auth_service=None
+            self.status.set('No se inició sesión. Pulsa Iniciar sesión cuando quieras entrar.')
+        self.login_window=show_login(self,service,authenticated,bootstrap=bootstrap,on_cancel=cancelled)
+
+    def _finish_open_hospital(self,service,validation):
         def task():
-            validation=service.validate_schema()
             return service.tables(),service.counts(),service.workflows(),service.list_reports(),validation
         def success(data):
             self.service=service; self.catalog,counts,self.workflows_data,reports,validation=data
             self.read_only=bool(validation.get('read_only'))
             self.agenda_view.reset()
+            self.clinical_view.reset()
+            self.admin_view.reset()
+            self.user_view.reset()
             for name in ('patient_window','details_window'):
                 window=getattr(self,name,None)
                 if window is not None and window.winfo_exists(): window.destroy()
@@ -547,6 +769,7 @@ class HospitalApp(tk.Tk):
             self.metadata={}; self._save_config()
             for child in self.workflow_scroll.body.winfo_children(): child.destroy()
             self.workflow_form=None; self.workflow_current=None; self.workflow_picker.set('')
+            self.workflow_category.set('Todas las acciones'); self.workflow_search.set('')
             self.workflow_description.set('Elige una operación para esta base.'); self.workflow_result.set('')
             self.report_grid.fill([],[]); self.report_note.set(''); self.record_grid.fill([],[])
             self.module_picker.configure(values=['Todas las áreas']+list(dict.fromkeys(t['module'] for t in self.catalog)))
@@ -554,16 +777,17 @@ class HospitalApp(tk.Tk):
             self.table_picker.configure(values=[self._table_label(t) for t in self.catalog])
             first=next((i for i,t in enumerate(self.catalog) if t['name']=='pacientes'),0)
             self.table_picker.current(first); self.current_table=self.catalog[first]['name']
-            self.workflow_picker.configure(values=[w['label'] for w in self.workflows_data])
+            self.filter_workflows()
             self.report_picker.configure(values=[r['label'] for r in reports]); self.reports_data=reports
+            self.report_search.set(''); self.report_offset=0; self.report_total=0; self._report_loaded=False
             if reports: self.report_picker.current(0)
             self._show_counts(counts)
             self._counts_dirty=False
-            self.home_note.set('Elige una tarea para continuar. Los cambios se guardan en la base de esta computadora.')
+            self.home_note.set('Elige qué quieres hacer. Agenda y Consultas muestran todos los registros si no aplicas filtros.')
             self.connection_badge.set(('Solo consulta' if self.read_only else 'Conectado')+' · '+service.settings.database)
             self.set_connection_visible(False)
             self._set_ui_busy(False)
-            self.status.set('Hospital abierto. Ve a Registros para ver o agregar datos. Base: '+service.settings.database)
+            self.status.set('Hospital abierto. Usa Administración para médicos y catálogos, o Agenda para ver todas las citas.')
             self.tabs.select(self.pages['Inicio'])
             self.offset=0; self.load_records()
         self._run('Abriendo el hospital y contando los registros...',task,success)
@@ -573,6 +797,7 @@ class HospitalApp(tk.Tk):
         ttk.Label(page,text='Resumen del hospital',font=('Segoe UI',17,'bold')).pack(anchor='w')
         self.home_note=tk.StringVar(value='Abre tu base con los datos de conexión de arriba para comenzar.')
         ttk.Label(page,textvariable=self.home_note,style='Subtitle.TLabel',wraplength=920).pack(anchor='w',pady=(4,12))
+        ttk.Label(page,textvariable=self.access_mode,style='Subtitle.TLabel',wraplength=920).pack(anchor='w',pady=(0,8))
         self.cards=ttk.Frame(page); self.cards.pack(fill='x')
         self.card_vars={}; self.home_actions=[]
         for i,(key,label) in enumerate([('pacientes','Pacientes'),('medicos','Médicos'),('medicamentos','Medicamentos'),('recetas','Recetas'),('_total','Registros totales')]):
@@ -582,15 +807,20 @@ class HospitalApp(tk.Tk):
             ttk.Label(frame,textvariable=var,font=('Segoe UI',24,'bold'),style='White.TLabel').pack(anchor='w')
             ttk.Label(frame,text=label,style='WhiteHint.TLabel').pack(anchor='w',pady=(3,0))
         quick=ttk.Frame(page); quick.pack(fill='x',pady=(14,10)); self.quick_actions_frame=quick
-        for label,command,writes in [
+        for index,(label,command,writes) in enumerate([
             ('Nuevo paciente',self.new_patient,True),
+            ('Nuevo médico',self.new_doctor,True),
+            ('Agregar otro registro',self.choose_new_record,True),
             ('Ver pacientes',lambda:self.goto_table('pacientes'),False),
-            ('Agenda del día',self.open_agenda,False),
+            ('Ver todas las citas',lambda:self.open_agenda(clear=True),False),
             ('Agendar cita',lambda:self.goto_workflow('agendar_cita'),True),
+            ('Administrar hospital',self.open_administration,False),
+            ('Consultas médicas',self.open_clinical_activity,False),
             ('Consultar recetas',lambda:self.goto_report('recetas'),False),
-        ]:
+        ]):
+            quick.columnconfigure(index%3,weight=1,uniform='quick')
             button=ttk.Button(quick,text=label,command=command,style='Accent.TButton' if label=='Nuevo paciente' else 'TButton')
-            button.pack(side='left',padx=(0,8)); self.home_actions.append((button,writes))
+            button.grid(row=index//3,column=index%3,sticky='ew',padx=(0,8),pady=(0,7)); self.home_actions.append((button,writes))
         tools=ttk.Frame(page,style='White.TFrame',padding=(14,9)); tools.pack(side='bottom',fill='x',pady=(10,0)); self.home_tools=tools
         ttk.Label(tools,text='Copias y mantenimiento',style='WhiteHint.TLabel').pack(anchor='w',pady=(0,6))
         toolbuttons=ttk.Frame(tools,style='White.TFrame'); toolbuttons.pack(fill='x')
@@ -633,11 +863,68 @@ class HospitalApp(tk.Tk):
 
     def new_patient(self):
         if self.read_only: return self._error('Tu cuenta permite consultar. Para registrar pacientes necesitas permisos de escritura.')
+        if not self._allowed('create','pacientes'): return self._error('Tu rol no permite registrar pacientes.')
         self.goto_table('pacientes',after_load=self.new_record)
 
-    def open_agenda(self):
+    def _invalidate_activity_choices(self):
+        self.agenda_view.invalidate_choices()
+        self.clinical_view.invalidate_choices()
+
+    def new_doctor(self):
+        from .admin_views import show_doctor_form
+        show_doctor_form(self)
+
+    def choose_new_record(self):
+        from .admin_views import show_record_chooser
+        show_record_chooser(self)
+
+    def _build_administration(self):
+        from .admin_views import AdministrationView, UserAccountsView
+        self.administration_tabs=ttk.Notebook(self.pages['Administración']); self.administration_tabs.pack(fill='both',expand=True)
+        self.admin_main_page=ttk.Frame(self.administration_tabs,padding=8)
+        self.users_page=ttk.Frame(self.administration_tabs,padding=8)
+        self.administration_tabs.add(self.admin_main_page,text='Directorio y catálogos')
+        self.administration_tabs.add(self.users_page,text='Usuarios y roles')
+        self.admin_view=AdministrationView(self.admin_main_page,self,GridTable)
+        self.admin_view.pack(fill='both',expand=True)
+        self.user_view=UserAccountsView(self.users_page,self,GridTable)
+        self.user_view.pack(fill='both',expand=True)
+        self.administration_tabs.bind('<<NotebookTabChanged>>',self._load_administration_page)
+
+    def _load_administration_page(self,event=None):
+        if not self._session_active() or self.tabs.select()!=str(self.pages['Administración']): return
+        if self.busy:
+            self._pending_page_load=True; return
+        if self.administration_tabs.select()==str(self.users_page):
+            if self._allowed('users'): self.user_view.load()
+        else: self.admin_view.load()
+
+    def open_users(self):
+        if self.busy: return
+        if not self._allowed('users'): return self._error('Solo el superusuario puede administrar usuarios y roles.')
+        self.administration_tabs.tab(self.users_page,state='normal')
+        self.administration_tabs.select(self.users_page)
+        if self.tabs.select()==str(self.pages['Administración']): self.user_view.load()
+        else: self.tabs.select(self.pages['Administración'])
+
+    def open_administration(self):
         if self.busy: return
         if self.service is None: return self._error('Primero pulsa Abrir hospital.')
+        self.administration_tabs.select(self.admin_main_page)
+        if self.tabs.select()==str(self.pages['Administración']): self.admin_view.load()
+        else: self.tabs.select(self.pages['Administración'])
+
+    def open_clinical_activity(self):
+        if self.busy: return
+        if self.service is None: return self._error('Primero pulsa Abrir hospital.')
+        self.consultation_tabs.select(self.clinical_page)
+        if self.tabs.select()==str(self.pages['Consultas']): self.clinical_view.load()
+        else: self.tabs.select(self.pages['Consultas'])
+
+    def open_agenda(self,clear=False):
+        if self.busy: return
+        if self.service is None: return self._error('Primero pulsa Abrir hospital.')
+        if clear: self.agenda_view.reset()
         if self.tabs.select()==str(self.pages['Agenda']): self.agenda_view.load()
         else: self.tabs.select(self.pages['Agenda'])
 
@@ -670,9 +957,11 @@ class HospitalApp(tk.Tk):
         if self.busy: return
         try:
             self._require_service()
+            if not self._allowed('workflow',name): raise ValueError('Tu rol no permite realizar esa operación.')
             if self.read_only: raise ValueError('Tu cuenta permite consultar. Para guardar operaciones necesitas permisos de escritura.')
             index=next(i for i,w in enumerate(self.workflows_data) if w['name']==name)
         except (ValueError,StopIteration) as exc: return self._error(str(exc) or 'No se encontró esa operación.')
+        self.workflow_category.set('Todas las acciones'); self.workflow_search.set(''); self.filter_workflows()
         self.tabs.select(self.pages['Operaciones']); self.workflow_picker.current(index)
         self.select_workflow(initial=initial)
 
@@ -682,11 +971,16 @@ class HospitalApp(tk.Tk):
             self._require_service()
             index=next(i for i,r in enumerate(self.reports_data) if r['name']==name)
         except (ValueError,StopIteration) as exc: return self._error(str(exc) or 'No se encontró esa consulta.')
-        self.tabs.select(self.pages['Consultas']); self.report_picker.current(index); self.show_report()
+        self.consultation_tabs.select(self.report_page)
+        self.report_search.set(''); self.report_offset=0
+        self.report_picker.current(index)
+        if self.tabs.select()==str(self.pages['Consultas']): self.show_report()
+        else: self.tabs.select(self.pages['Consultas'])
 
     def complete_project_data(self):
         try:
             service=self._require_service()
+            if not self._allowed('admin'): raise ValueError('Solo el superusuario puede ejecutar el mantenimiento del proyecto.')
             if self.read_only: raise ValueError('Esta actualización necesita una cuenta de MySQL con permisos de escritura y administración de reglas.')
         except ValueError as exc: return self._error(str(exc))
         from .data_cleanup import preview_cleanup, apply_cleanup
@@ -697,6 +991,7 @@ class HospitalApp(tk.Tk):
             show=messagebox.showwarning if review['warning'] else messagebox.showinfo
             show(review['title'],review['message'],parent=self)
         def preview_task():
+            service._require_permission('admin')
             return preview_cleanup(service.settings),scan_service(service.settings)
         def preview_ready(review):
             result,audit=review
@@ -710,6 +1005,7 @@ class HospitalApp(tk.Tk):
                 audit_note+=f" Se conservarán {result['skipped_cells']} campos que difieren del plan para que el equipo los revise."
             if not messagebox.askyesno('Completar datos del proyecto',f"Se actualizarán {result['cells']} campos reconocidos en {result['rows']} registros de {len(result['tables'])} tablas. Primero se guardará un respaldo completo. Se conservarán los identificadores, cantidades, fechas y campos que el equipo ya haya personalizado.\n\n{audit_note}\n\nCierra otras ventanas o programas conectados a esta base durante la actualización. ¿Continuar?",parent=self): return
             def apply_and_review():
+                service._require_permission('admin')
                 report=apply_cleanup(service.settings,path)
                 try: return report,scan_service(service.settings),None
                 except (ServiceError,ValueError,OSError) as exc: return report,None,str(exc)
@@ -737,16 +1033,20 @@ class HospitalApp(tk.Tk):
         self._run('Actualizando conteos...',service.counts,lambda data:(self._show_counts(data),self.status.set('Conteos actualizados.')))
 
     @staticmethod
-    def _table_label(table): return f"{table['module']} · {table['label']} ({table['name']})"
+    def _table_label(table): return f"{table['label']} · {table['module']}"
 
     def _build_records(self):
         page=self.pages['Registros']
+        heading=ttk.Frame(page); heading.pack(fill='x',pady=(0,10))
+        ttk.Label(heading,text='Todos los registros del hospital',font=('Segoe UI',16,'bold')).pack(side='left')
+        self.choose_record_button=ttk.Button(heading,text='Agregar otro registro',command=self.choose_new_record)
+        self.choose_record_button.pack(side='right')
         line=ttk.Frame(page); line.pack(fill='x')
         ttk.Label(line,text='Área').pack(side='left',padx=(0,7))
         self.module_picker=ttk.Combobox(line,state='readonly',width=22,values=['Todas las áreas'])
         self.module_picker.set('Todas las áreas'); self.module_picker.pack(side='left',padx=(0,14))
         self.module_picker.bind('<<ComboboxSelected>>',self.select_module)
-        ttk.Label(line,text='Tabla').pack(side='left',padx=(0,7))
+        ttk.Label(line,text='Qué quieres ver').pack(side='left',padx=(0,7))
         self.table_picker=ttk.Combobox(line,state='readonly',width=55)
         self.table_picker.pack(side='left',fill='x',expand=True); self.table_picker.bind('<<ComboboxSelected>>',self.select_table)
         ttk.Button(line,text='Actualizar',command=self.load_records).pack(side='right',padx=(8,0))
@@ -761,7 +1061,7 @@ class HospitalApp(tk.Tk):
         self.all_columns_button.pack(side='right',padx=(18,0))
         actions=ttk.Frame(page); actions.pack(fill='x',pady=(0,9))
         self.new_button=ttk.Button(actions,text='Nuevo registro',style='Accent.TButton',command=self.new_record); self.new_button.pack(side='left')
-        self.view_button=ttk.Button(actions,text='Ver registro',command=self.view_record); self.view_button.pack(side='left',padx=7)
+        self.view_button=ttk.Button(actions,text='Ver detalle',command=self.view_record); self.view_button.pack(side='left',padx=7)
         self.edit_button=ttk.Button(actions,text='Editar seleccionado',command=self.edit_record); self.edit_button.pack(side='left')
         self.patient_appointment_button=ttk.Button(actions,text='Cita para paciente',command=self.schedule_selected_patient); self.patient_appointment_button.pack(side='right')
         self.patient_record_button=ttk.Button(actions,text='Ver expediente',command=self.open_patient_record); self.patient_record_button.pack(side='right',padx=7)
@@ -782,19 +1082,28 @@ class HospitalApp(tk.Tk):
         available=self.service is not None and not self.busy and self.current_table=='pacientes'
         row=self.record_grid.selected() if available else None
         self.patient_record_button.configure(state='normal' if row is not None else 'disabled')
-        self.patient_appointment_button.configure(state='normal' if row is not None and row.get('activo') and not self.read_only else 'disabled')
+        self.patient_appointment_button.configure(state='normal' if row is not None and row.get('activo') and not self.read_only and self._allowed('workflow','agendar_cita') else 'disabled')
 
     def _apply_record_view(self):
         grid=self.record_grid
         is_patient=self.current_table=='pacientes'
+        is_doctor=self.current_table=='medicos'
         compact=is_patient and not self.all_columns.get()
-        grid.presentation='pacientes' if compact else None
+        compact_doctor=is_doctor and not self.all_columns.get()
+        grid.presentation='pacientes' if compact else 'medicos' if compact_doctor else None
         if compact:
             visible=[c for c in ('expediente_clinico','nombre','fecha_nacimiento','telefono','activo') if c in grid.columns]
             grid.tree.configure(displaycolumns=visible)
             for column,width in [('expediente_clinico',155),('nombre',290),('fecha_nacimiento',140),('telefono',145),('activo',105)]:
                 if column in grid.columns: grid.tree.column(column,width=width,stretch=column=='nombre')
             for column,label in [('expediente_clinico','Expediente'),('nombre','Paciente'),('fecha_nacimiento','Nacimiento'),('telefono','Teléfono'),('activo','Estado')]:
+                if column in grid.columns: grid.tree.heading(column,text=label)
+        elif compact_doctor:
+            visible=[c for c in ('nombre_completo','cedula_profesional','especialidades','departamento','activo') if c in grid.columns]
+            grid.tree.configure(displaycolumns=visible)
+            for column,width in [('nombre_completo',260),('cedula_profesional',150),('especialidades',240),('departamento',180),('activo',100)]:
+                if column in grid.columns: grid.tree.column(column,width=width,stretch=column=='nombre_completo')
+            for column,label in [('nombre_completo','Médico'),('cedula_profesional','Cédula profesional'),('especialidades','Especialidades'),('departamento','Departamento'),('activo','Estado')]:
                 if column in grid.columns: grid.tree.heading(column,text=label)
         else:
             grid.tree.configure(displaycolumns=grid.columns)
@@ -804,7 +1113,7 @@ class HospitalApp(tk.Tk):
                 grid.tree.column(column,width=min(310,max(130,len(label)*9)),stretch=False)
         for index,row in enumerate(grid.rows):
             grid.tree.item(str(index),values=[grid.cell_value(c,row)[:1500] for c in grid.columns])
-        self.all_columns_button.configure(state='normal' if is_patient else 'disabled')
+        self.all_columns_button.configure(state='normal' if is_patient or is_doctor else 'disabled')
 
     def goto_table(self,name,after_load=None):
         if self.busy: return
@@ -830,12 +1139,12 @@ class HospitalApp(tk.Tk):
 
     def select_table(self,event=None):
         if self.busy:
-            for i,table in enumerate(self.catalog):
+            for i,table in enumerate(self._filtered_tables()):
                 if table['name']==self.current_table: self.table_picker.current(i)
             return
         tables=self._filtered_tables()
         i=self.table_picker.current()
-        if i<0: return
+        if not 0<=i<len(tables): return
         self.current_table=tables[i]['name']; self.search.set(''); self.offset=0
         self.load_records()
 
@@ -861,7 +1170,12 @@ class HospitalApp(tk.Tk):
             result,cols=data; self.metadata[name]=cols
             self.record_grid.fill(result['columns'],result['rows'])
             self._apply_record_view()
-            self.table_note.set(info.get('note','') or 'Selecciona una fila para editarla o pulsa Nuevo registro. Los cambios se guardan en MySQL.')
+            note=info.get('note','') or 'Selecciona una fila para ver sus detalles o editarla. Usa Agregar otro registro para elegir qué quieres crear.'
+            self.table_note.set(note)
+            label={'pacientes':'Agregar paciente','medicos':'Agregar médico','personal':'Agregar personal',
+                   'departamentos':'Agregar departamento','especialidades':'Agregar especialidad',
+                   'medico_especialidad':'Asignar especialidad'}.get(name,'Agregar registro')
+            self.new_button.configure(text=label)
             self.new_button.configure(state='normal' if info.get('can_create') else 'disabled')
             self.edit_button.configure(state='normal' if info.get('can_update') else 'disabled')
             total=result['total']; n=len(result['rows'])
@@ -870,7 +1184,7 @@ class HospitalApp(tk.Tk):
             self.next_button.configure(state='normal' if offset+n<total else 'disabled')
             self.status.set(info['label']+': registros cargados.')
             self._set_ui_busy(False)
-            if not n: self.table_note.set('No se encontraron registros. Prueba otro texto o pulsa Limpiar para quitar la búsqueda.')
+            if not n: self.table_note.set(note+' No hay registros con estos filtros; pulsa Limpiar para ver todos.')
             if after_load is not None: after_load()
         self._run('Cargando registros...',task,success)
 
@@ -914,14 +1228,30 @@ class HospitalApp(tk.Tk):
         def save():
             if self.busy: return
             try:
-                self._require_service(); values=form.values()
+                if self._require_service() is not service:
+                    raise ValueError('Cambió la conexión. Cierra y vuelve a abrir el formulario antes de guardar.')
+                values=form.values()
                 keys={c['name']:row[c['name']] for c in meta if c.get('primary')} if editing else None
             except ValueError as exc: return messagebox.showerror('Revisa el formulario',str(exc),parent=window)
             def task(): return service.update(name,keys,values) if editing else service.create(name,values)
             def success(result):
                 if window.winfo_exists(): window.destroy()
                 self._counts_dirty=True
-                self.status.set('Registro guardado en MySQL.'); self.load_records()
+                self._invalidate_activity_choices()
+                after_load=None
+                if not editing:
+                    self.search.set(''); self.offset=0
+                    if name=='pacientes' and isinstance(result,dict) and result.get('lastrowid'):
+                        identifier=result['lastrowid']
+                        def select_saved_patient():
+                            for index,patient in enumerate(self.record_grid.rows):
+                                if patient.get('paciente_id')==identifier:
+                                    self.record_grid.tree.selection_set(str(index)); self.record_grid.tree.see(str(index))
+                                    self._update_patient_actions()
+                                    self.status.set('Paciente guardado y seleccionado en la lista. Los pacientes anteriores siguen disponibles.')
+                                    break
+                        after_load=select_saved_patient
+                self.status.set('Registro guardado en MySQL.'); self.load_records(after_load=after_load)
                 messagebox.showinfo('Registro guardado','Los datos se guardaron. Usa Buscar si no aparecen en la página actual.',parent=self)
             self._run('Guardando registro...',task,success)
         ttk.Button(buttons,text='Cancelar',command=close_form).pack(side='right',padx=(6,0))
@@ -929,9 +1259,12 @@ class HospitalApp(tk.Tk):
         form.save=save; form.close=close_form
 
     def new_record(self):
-        if self.current_table: self._record_form()
+        if self.read_only: return self._error('Tu cuenta permite consultar. Para agregar registros necesitas permisos de escritura.')
+        if self.current_table=='medicos': self.new_doctor()
+        elif self.current_table: self._record_form()
         else: self._error('Primero abre el hospital.')
     def edit_record(self):
+        if self.read_only: return self._error('Tu cuenta permite consultar. Para editar registros necesitas permisos de escritura.')
         row=self.record_grid.selected()
         if row is None: return self._error('Haz clic en una fila de la tabla y después pulsa Editar seleccionado.')
         self._record_form(row)
@@ -960,8 +1293,24 @@ class HospitalApp(tk.Tk):
 
     def _build_operations(self):
         page=self.pages['Operaciones']
-        ttk.Label(page,text='Operaciones del hospital',font=('Segoe UI',16,'bold')).pack(anchor='w')
-        ttk.Label(page,text='Estas acciones comprueban disponibilidad, existencias y saldos antes de guardar.',wraplength=1050).pack(anchor='w',pady=(5,12))
+        ttk.Label(page,text='¿Qué acción quieres realizar?',font=('Segoe UI',16,'bold')).pack(anchor='w')
+        ttk.Label(page,text='Ver todas no requiere nombres. Filtra por área o por una palabra; después elige los registros de las listas.',wraplength=1000).pack(anchor='w',pady=(5,10))
+        filters=ttk.Frame(page); filters.pack(fill='x',pady=(0,8))
+        self.workflow_category=tk.StringVar(value='Todas las acciones')
+        self.workflow_category_picker=ttk.Combobox(filters,state='readonly',width=23,textvariable=self.workflow_category,
+            values=['Todas las acciones',*WORKFLOW_CATEGORIES])
+        self.workflow_category_picker.pack(side='left',padx=(0,8))
+        self.workflow_category_picker.bind('<<ComboboxSelected>>',self.filter_workflows)
+        ttk.Label(filters,text='Buscar acción (opcional)').pack(side='left',padx=(0,7))
+        self.workflow_search=tk.StringVar()
+        self.workflow_search_entry=ttk.Entry(filters,textvariable=self.workflow_search,width=25)
+        self.workflow_search_entry.pack(side='left',fill='x',expand=True)
+        self.workflow_search_entry.bind('<Return>',self.filter_workflows)
+        self.workflow_filter_buttons=[]
+        for label,command in [('Buscar',self.filter_workflows),('Ver todas',self.clear_workflow_filters)]:
+            button=ttk.Button(filters,text=label,command=command); button.pack(side='left',padx=(7,0)); self.workflow_filter_buttons.append(button)
+        self.workflow_filter_note=tk.StringVar(value='Abre el hospital para ver las acciones disponibles.')
+        ttk.Label(page,textvariable=self.workflow_filter_note,style='Subtitle.TLabel',wraplength=1000).pack(anchor='w',pady=(0,6))
         self.workflow_picker=ttk.Combobox(page,state='readonly',width=75)
         self.workflow_picker.pack(fill='x'); self.workflow_picker.bind('<<ComboboxSelected>>',self.select_workflow)
         self.workflow_description=tk.StringVar(value='Abre el hospital y elige una operación de la lista.')
@@ -974,18 +1323,45 @@ class HospitalApp(tk.Tk):
         self.workflow_save_button.pack(side='right')
         self.workflow_form=None; self.workflow_current=None
 
+    def _filtered_workflows(self):
+        group=WORKFLOW_CATEGORIES.get(self.workflow_category.get())
+        term=search_text(self.workflow_search.get().strip())
+        return [w for w in self.workflows_data
+                if (group is None or w['name'] in group)
+                and (not term or term in search_text(w['label']+' '+w.get('description','')))]
+
+    def filter_workflows(self,event=None):
+        if self.busy: return
+        items=self._filtered_workflows()
+        self.workflow_picker.configure(values=[w['label'] for w in items])
+        current=getattr(self,'workflow_current',None)
+        match=next((i for i,w in enumerate(items) if current and w['name']==current['name']),None)
+        if match is not None:
+            self.workflow_picker.current(match)
+        else:
+            self.workflow_picker.set('')
+            if current:
+                self.workflow_description.set('Acción abierta: '+current['label']+'. '+current.get('description',''))
+        self.workflow_filter_note.set(f'{len(items)} acciones disponibles. Elige una de la lista; los filtros no guardan ni ejecutan operaciones.' if items
+                                     else 'No hay acciones con esos filtros. Pulsa Ver todas para recuperar la lista completa.')
+
+    def clear_workflow_filters(self):
+        if self.busy: return
+        self.workflow_category.set('Todas las acciones'); self.workflow_search.set(''); self.filter_workflows()
+
     def select_workflow(self,event=None,initial=None):
         if self.busy:
             if self.workflow_current:
-                for i,w in enumerate(self.workflows_data):
+                for i,w in enumerate(self._filtered_workflows()):
                     if w['name']==self.workflow_current['name']: self.workflow_picker.current(i)
             else: self.workflow_picker.set('')
             return
         try: service=self._require_service()
         except ValueError as exc: return self._error(str(exc))
         i=self.workflow_picker.current()
-        if i<0: return
-        workflow=self.workflows_data[i]; self.workflow_current=workflow
+        items=self._filtered_workflows()
+        if not 0<=i<len(items): return
+        workflow=items[i]; self.workflow_current=workflow
         self.workflow_description.set(workflow.get('description',''))
         self.workflow_result.set('')
         self.workflow_form=None
@@ -1021,29 +1397,80 @@ class HospitalApp(tk.Tk):
         self._run('Registrando la operación...',lambda:service.run_workflow(workflow['name'],values),success)
 
     def _build_reports(self):
-        page=self.pages['Consultas']
-        ttk.Label(page,text='Consultas listas para mostrar',font=('Segoe UI',16,'bold')).pack(anchor='w')
-        ttk.Label(page,text='Elige una consulta y pulsa Ver consulta. La aplicación reúne los nombres y los detalles automáticamente.').pack(anchor='w',pady=(5,12))
+        from .activity_views import ClinicalActivityView
+        self.consultation_tabs=ttk.Notebook(self.pages['Consultas']); self.consultation_tabs.pack(fill='both',expand=True)
+        self.clinical_page=ttk.Frame(self.consultation_tabs,padding=10)
+        self.report_page=ttk.Frame(self.consultation_tabs,padding=10)
+        self.consultation_tabs.add(self.clinical_page,text='Consultas médicas')
+        self.consultation_tabs.add(self.report_page,text='Informes del hospital')
+        self.clinical_view=ClinicalActivityView(self.clinical_page,self,GridTable,kind='consultas')
+        self.clinical_view.pack(fill='both',expand=True)
+        self.consultation_tabs.bind('<<NotebookTabChanged>>',self._load_consultation_page)
+        page=self.report_page
+        ttk.Label(page,text='Informes del hospital',font=('Segoe UI',16,'bold')).pack(anchor='w')
+        ttk.Label(page,text='Elige un informe. Sin búsqueda se muestran todos sus resultados, por páginas.',wraplength=950).pack(anchor='w',pady=(5,10))
         bar=ttk.Frame(page); bar.pack(fill='x')
         self.report_picker=ttk.Combobox(bar,state='readonly',width=75); self.report_picker.pack(side='left',fill='x',expand=True)
-        ttk.Button(bar,text='Ver consulta',style='Accent.TButton',command=self.show_report).pack(side='left',padx=8)
-        ttk.Button(bar,text='Exportar filas mostradas a CSV',command=lambda:self.export_grid(self.report_grid)).pack(side='right')
+        self.report_picker.bind('<<ComboboxSelected>>',self.search_reports)
+        searchline=ttk.Frame(page); searchline.pack(fill='x',pady=(9,0))
+        ttk.Label(searchline,text='Buscar en resultados (opcional)').pack(side='left',padx=(0,8))
+        self.report_search=tk.StringVar()
+        self.report_search_entry=ttk.Entry(searchline,textvariable=self.report_search,width=28)
+        self.report_search_entry.pack(side='left',fill='x',expand=True)
+        self.report_search_entry.bind('<Return>',self.search_reports)
+        self.report_filter_buttons=[]
+        for label,command in [('Buscar',self.search_reports),('Ver todo',self.clear_report_filters)]:
+            button=ttk.Button(searchline,text=label,command=command); button.pack(side='left',padx=(8,0)); self.report_filter_buttons.append(button)
         self.report_note=tk.StringVar(value='')
-        ttk.Label(page,textvariable=self.report_note,wraplength=1100).pack(anchor='w',pady=10)
+        ttk.Label(page,textvariable=self.report_note,wraplength=940).pack(anchor='w',pady=10)
+        footer=ttk.Frame(page); footer.pack(side='bottom',fill='x',pady=(8,0))
+        export=ttk.Button(footer,text='Exportar página a CSV',command=lambda:self.export_grid(self.report_grid)); export.pack(side='right')
+        self.report_filter_buttons.append(export)
+        self.report_next_button=ttk.Button(footer,text='Siguiente',command=lambda:self.page_reports(200)); self.report_next_button.pack(side='right',padx=6)
+        self.report_prev_button=ttk.Button(footer,text='Anterior',command=lambda:self.page_reports(-200)); self.report_prev_button.pack(side='right')
         self.report_grid=GridTable(page); self.report_grid.pack(fill='both',expand=True)
-        self.reports_data=[]
+        self.reports_data=[]; self.report_offset=0; self.report_total=0; self._report_loaded=False
+
+    def _load_consultation_page(self,event=None):
+        if not self._session_active() or self.tabs.select()!=str(self.pages['Consultas']): return
+        if self.busy:
+            self._pending_page_load=True
+            return
+        if self.consultation_tabs.select()==str(self.clinical_page): self.clinical_view.load()
+        elif self.reports_data: self.show_report()
+
+    def search_reports(self,event=None):
+        if self.busy: return
+        self.report_offset=0; self.show_report()
+
+    def clear_report_filters(self):
+        if self.busy: return
+        self.report_search.set(''); self.search_reports()
+
+    def page_reports(self,delta):
+        if self.busy: return
+        self.report_offset=max(0,self.report_offset+delta); self.show_report()
 
     def show_report(self):
+        if self.busy: return
         try:
             service=self._require_service(); i=self.report_picker.current()
             if i<0: raise ValueError('Elige una consulta de la lista.')
             info=self.reports_data[i]
         except ValueError as exc: return self._error(str(exc))
+        term=self.report_search.get().strip(); offset=self.report_offset
         def success(result):
+            if self.service is not service: return
             self.report_grid.fill(result['columns'],result['rows'])
-            self.report_note.set(info.get('description','')+f" · {len(result['rows'])} filas mostradas (máximo 500).")
+            self._report_loaded=True
+            self.report_total=result.get('total',len(result['rows'])); self.report_offset=result.get('offset',offset)
+            count=len(result['rows']); total=self.report_total
+            note=f'{self.report_offset+1 if count else 0}–{self.report_offset+count} de {total} resultados.'
+            if not total: note='No hay resultados con esos filtros. Pulsa Ver todo para quitar la búsqueda.'
+            self.report_note.set(info.get('description','')+' '+note)
+            self._set_ui_busy(False)
             self.status.set('Consulta cargada. Puedes exportar las filas mostradas a CSV.')
-        self._run('Consultando información...',lambda:service.report(info['name'],limit=500),success)
+        self._run('Consultando información...',lambda:service.report(info['name'],limit=200,search=term,offset=offset),success)
 
     def export_grid(self,grid):
         if not grid.columns: return self._error('Primero carga los registros o una consulta.')
@@ -1065,6 +1492,7 @@ class HospitalApp(tk.Tk):
         except OSError: self._error('No se pudo guardar el CSV. Elige una carpeta con permiso de escritura.')
 
     def backup(self):
+        if not self._allowed('admin'): return self._error('Solo el superusuario puede crear un respaldo completo.')
         try: service=self._require_service()
         except ValueError as exc: return self._error(str(exc))
         path=filedialog.asksaveasfilename(parent=self,title='Guardar respaldo completo',defaultextension='.hospital.json',initialfile=service.settings.database+'_'+datetime.now().strftime('%Y%m%d_%H%M')+'.hospital.json',filetypes=[('Respaldo del hospital','*.hospital.json')])
@@ -1072,7 +1500,11 @@ class HospitalApp(tk.Tk):
         self._run('Creando una copia completa de los datos...',lambda:service.export_backup(path),lambda result:(self.status.set('Respaldo completo guardado.'),messagebox.showinfo('Respaldo guardado','La copia contiene las 36 tablas y sus registros. Guárdala en un lugar que puedas encontrar. No contiene la contraseña de conexión.',parent=self)))
 
     def restore(self):
-        try: service=HospitalService(self._settings())
+        if not self._allowed('admin') or self.read_only:
+            return self._error('Necesitas una sesión de superusuario con escritura para restaurar un respaldo.')
+        try:
+            owner=self._require_service()
+            service=HospitalService(self._settings())
         except (ValueError,ServiceError) as exc: return self._error(str(exc))
         path=filedialog.askopenfilename(parent=self,title='Elegir respaldo del hospital',filetypes=[('Respaldo del hospital','*.hospital.json'),('JSON','*.json')])
         if not path: return
@@ -1085,7 +1517,10 @@ class HospitalApp(tk.Tk):
             self.connection_vars['database'].set(service.settings.database)
             self.status.set('Respaldo restaurado en '+service.settings.database+'. Pulsa Abrir hospital para usar esta copia.')
             messagebox.showinfo('Restauración terminada','Se creó la copia nueva. Tu base anterior se conserva. Pulsa Abrir hospital para abrir la copia restaurada.',parent=self)
-        self._run('Restaurando los datos en la base nueva...',lambda:service.restore_backup(path),success)
+        def restore_copy():
+            owner._require_permission('admin')
+            return service.restore_backup(path)
+        self._run('Restaurando los datos en la base nueva...',restore_copy,success)
 
     def _build_help(self):
         page=self.pages['Guía']
@@ -1096,6 +1531,12 @@ class HospitalApp(tk.Tk):
 3. Si todavía no existe, usa Crear base con ejemplos una sola vez.
 Al abrir, la conexión se oculta para dejar espacio. Configurar conexión vuelve a mostrarla.
 
+USUARIOS Y SESIÓN
+La primera vez se configura un superusuario: elige a la persona responsable, usuario y contraseña.
+Después entra con tu cuenta del hospital. Esta contraseña es distinta de la conexión de MySQL.
+El superusuario registra usuarios y asigna roles en Administración > Usuarios y roles.
+Los roles determinan las acciones permitidas. Cerrar sesión oculta los datos sin borrar registros.
+
 PACIENTES Y EXPEDIENTES
 Inicio tiene accesos para registrar pacientes, consultar la agenda y agendar citas.
 En Registros > Pacientes verás nombre completo, expediente, nacimiento, teléfono y estado.
@@ -1105,17 +1546,30 @@ El expediente reúne contactos, alergias, pólizas, citas, consultas, recetas, e
 Ver detalle muestra los textos completos de la fila elegida. Es una vista de lectura.
 Cita para paciente abre el formulario con ese paciente ya seleccionado.
 
-AGENDA DEL DÍA
-En Agenda elige una fecha con Calendario. También puedes escribir AAAA-MM-DD.
-Puedes filtrar por estado y buscar un paciente, expediente o médico.
-Día anterior, Hoy y Día siguiente permiten recorrer la agenda. Si no hay citas, cambia la fecha.
+AGENDA GENERAL Y CONSULTAS
+Agenda muestra todas las citas al entrar. Ningún paciente, médico ni fecha es obligatorio.
+Usa Hoy, Últimos 7 días, Últimos 30 días o un rango; Calendario evita escribir fechas.
+Paciente y Médico se eligen de listas. Estado, búsqueda y fechas son filtros opcionales.
+Ver todo limpia todos los filtros; Anterior y Siguiente recorren los resultados completos.
 La agenda incluye citas que cruzan medianoche. Abrir expediente muestra el paciente elegido.
+Consultas tiene dos vistas: Consultas médicas e Informes del hospital. Ambas admiten filtros opcionales.
+
+MÉDICOS Y ADMINISTRACIÓN
+Inicio > Nuevo médico abre un formulario único de datos personales, departamento, cédula y especialidad opcional.
+Al guardar, el médico queda disponible para agendar citas. No necesitas registrar sus tablas por separado.
+Administración reúne médicos, personal, departamentos, especialidades y Otros registros.
+Agregar otro registro permite elegir por área o nombre el formulario que necesitas.
+Administración del proyecto respeta los permisos de la conexión; no es un inicio de sesión de empleados.
+Usuarios y roles se administran en su apartado específico; las contraseñas nunca aparecen en las tablas.
 
 GUARDAR INFORMACIÓN
-En Registros elige el área y la tabla, pulsa Nuevo registro y completa los campos con *.
+En Registros elige el área y el tipo de registro, pulsa Agregar y completa los campos con *.
 Los calendarios eligen fechas; en fecha y hora revisa también la hora antes de guardar.
+Los correos deben tener formato nombre@dominio.com. Si el correo es opcional, puedes dejarlo vacío.
+Pacientes muestra primero los recién registrados y conserva los anteriores. Al guardar uno nuevo queda seleccionado.
 Fecha: AAAA-MM-DD. Fecha y hora: AAAA-MM-DD HH:MM:SS.
-Para citas, entregas, movimientos, altas y pagos usa Operaciones.
+Para citas, entregas, movimientos, altas y pagos usa Operaciones; filtra por área o pulsa Ver todas.
+Los campos relacionados ya tienen opciones. Despliega la lista; Filtrar es opcional y Ver opciones limpia su búsqueda.
 Las cuentas de solo consulta pueden leer y exportar; no pueden guardar cambios.
 
 COPIAS Y ARCHIVOS
@@ -1123,7 +1577,7 @@ Cada computadora tiene su propia base: sus cambios no se sincronizan automática
 CSV guarda las filas cargadas con sus columnas originales, incluidas las ocultas en pantalla.
 Crear respaldo completo conserva las 36 tablas; CSV no sustituye ese respaldo.
 Restaurar respaldo pide una base nueva y conserva la existente.
-Los usuarios de las tablas son parte del modelo académico; se utiliza la conexión de MySQL.
+La conexión de MySQL comunica con el servidor; la cuenta del hospital identifica a quien usa la aplicación.
 """
         body=ttk.Frame(page); body.pack(fill='both',expand=True,pady=(10,12))
         text=tk.Text(body,wrap='word',font=('Segoe UI',10),background='white',foreground=INK,relief='flat',padx=18,pady=15)
@@ -1131,8 +1585,8 @@ Los usuarios de las tablas son parte del modelo académico; se utiliza la conexi
         bar.pack(side='right',fill='y'); text.pack(side='left',fill='both',expand=True)
         text.insert('1.0',guide); text.configure(state='disabled')
         line=ttk.Frame(page); line.pack(side='bottom',before=body,fill='x')
-        ttk.Button(line,text='Tutorial PDF',style='Accent.TButton',command=lambda:self.open_file(ROOT/'tutorial_interfaz'/'tutorial_interfaz_hospital.pdf')).pack(side='left')
-        ttk.Button(line,text='Tutorial en texto',command=lambda:self.open_file(ROOT/'tutorial_interfaz'/'TUTORIAL.md')).pack(side='left',padx=8)
+        ttk.Button(line,text='Guía actual (texto)',style='Accent.TButton',command=lambda:self.open_file(ROOT/'GUIA_INTERFAZ_ACTUAL.md')).pack(side='left')
+        ttk.Button(line,text='Tutorial PDF anterior',command=lambda:self.open_file(ROOT/'tutorial_interfaz'/'tutorial_interfaz_hospital.pdf')).pack(side='left',padx=8)
         ttk.Button(line,text='Tablas y relaciones PDF',command=lambda:self.open_file(ROOT/'output'/'pdf'/'relaciones_y_tablas_hospital.pdf')).pack(side='left')
         ttk.Button(line,text='Carpeta del proyecto',command=lambda:self.open_file(ROOT)).pack(side='left',padx=8)
 
@@ -1147,15 +1601,35 @@ Los usuarios de las tablas son parte del modelo académico; se utiliza la conexi
         if self.busy:
             messagebox.showinfo('Operación en curso','Espera a que termine la operación antes de cerrar el programa.',parent=self)
             return
-        self.connection_vars['password'].set(''); self.service=None; self.destroy()
+        self.connection_vars['password'].set(''); self.destroy()
 
     def destroy(self):
+        if getattr(self,'_destroyed',False): return
         self._closing=True
         try:
             self.after_cancel(self._poll_after)
-            self.update_idletasks()
+            self.progress.stop()
         except (AttributeError,tk.TclError): pass
+        owners=getattr(self,'_pending_ui_jobs',{})
+        if any(owner[2].is_alive() for owner in owners.values()):
+            # Normal Close already prevents closing while busy. A programmatic
+            # shutdown also retains task/UI ownership until providers finish.
+            self.withdraw()
+            self._poll_after=self.after(80,self.destroy)
+            return
+        owners.clear()
+        try:
+            while True: self._jobs.get_nowait()
+        except queue.Empty: pass
+        gc.collect()
+        for service in (getattr(self,'service',None),getattr(self,'_auth_service',None)):
+            if service is not None and callable(getattr(service,'logout',None)): service.logout()
+        self.service=None; self._auth_service=None
+        try: self.update_idletasks()
+        except tk.TclError: pass
+        self._destroyed=True
         super().destroy()
+        gc.collect()
 
 
 def main():

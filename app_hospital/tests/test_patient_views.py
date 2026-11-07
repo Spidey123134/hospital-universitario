@@ -74,7 +74,8 @@ class ViewTests(TestCase):
         self.app.update()
         self.service = Mock()
         self.service.settings = SimpleNamespace(database='hospital_prueba_interfaz')
-        self.service.appointments_for_day.return_value = agenda_result()
+        self.service.clinical_activity.return_value = agenda_result()
+        self.service.reference_options.return_value = []
         self.app.service = self.service
         self.app.busy = False
         self.app.read_only = False
@@ -106,8 +107,51 @@ class ViewTests(TestCase):
         view = self.agenda()
         view.date_var.set('2026-02-30')
         view.load()
-        self.service.appointments_for_day.assert_not_called()
+        self.service.clinical_activity.assert_not_called()
         self.app._error.assert_called_once()
+
+    def test_agenda_starts_with_all_dates_and_no_required_patient_or_doctor(self):
+        view = self.agenda()
+        view.load()
+        self.service.clinical_activity.assert_called_once_with(
+            'citas', desde=None, hasta=None, estado=None, tipo=None,
+            paciente_id=None, medico_id=None, search='', limit=200, offset=0)
+        self.assertEqual(view.period_var.get(), 'Todas las fechas')
+        self.assertEqual(view.date_var.get(), '')
+        self.assertEqual(view.end_date_var.get(), '')
+
+    def test_view_all_clears_every_filter_and_returns_to_first_page(self):
+        view = self.agenda()
+        view.date_var.set('2026-11-02')
+        view.end_date_var.set('2026-11-03')
+        view.search_var.set('Seguimiento')
+        view.state_var.set('Confirmada')
+        view.offset = 200
+        view.clear_button.invoke()
+        self.service.clinical_activity.assert_called_once_with(
+            'citas', desde=None, hasta=None, estado=None, tipo=None,
+            paciente_id=None, medico_id=None, search='', limit=200, offset=0)
+        self.assertEqual(view.state_var.get(), 'Todos')
+
+    def test_date_presets_include_today_and_allow_an_optional_open_range(self):
+        from datetime import timedelta
+        view = self.agenda()
+        view.period_var.set('Últimos 7 días')
+        view.select_period()
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['desde'], date.today() - timedelta(days=6))
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['hasta'], date.today())
+        view.date_var.set('')
+        view.search()
+        self.assertIsNone(self.service.clinical_activity.call_args.kwargs['desde'])
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['hasta'], date.today())
+
+    def test_reversed_range_is_rejected_before_querying(self):
+        view = self.agenda()
+        view.date_var.set('2026-11-03')
+        view.end_date_var.set('2026-11-02')
+        view.load()
+        self.service.clinical_activity.assert_not_called()
+        self.assertIn('Desde', self.app._error.call_args.args[0])
 
     def test_agenda_sends_date_state_and_literal_search_and_reports_empty_results(self):
         view = self.agenda()
@@ -115,14 +159,15 @@ class ViewTests(TestCase):
         view.state_var.set('Confirmada')
         view.search_var.set('  Pérez%  ')
         view.load()
-        self.service.appointments_for_day.assert_called_once_with(date(2026, 11, 2),
-            estado='CONFIRMADA', search='Pérez%', limit=200, offset=0)
+        self.service.clinical_activity.assert_called_once_with('citas',
+            desde=date(2026, 11, 2), hasta=None, estado='CONFIRMADA', tipo=None,
+            paciente_id=None, medico_id=None, search='Pérez%', limit=200, offset=0)
         self.assertIn('No hay citas', view.note_var.get())
         self.assertTrue(view.loaded)
 
     def test_agenda_keeps_patient_ids_when_hiding_internal_columns(self):
         view = self.agenda()
-        self.service.appointments_for_day.return_value = agenda_result([appointment()])
+        self.service.clinical_activity.return_value = agenda_result([appointment()])
         view.load()
         self.assertNotIn('paciente_id', view.grid.tree.cget('displaycolumns'))
         view.grid.tree.selection_set('0')
@@ -132,16 +177,16 @@ class ViewTests(TestCase):
 
     def test_pagination_uses_total_and_resets_when_search_changes(self):
         view = self.agenda()
-        self.service.appointments_for_day.return_value = agenda_result([appointment()], total=201)
+        self.service.clinical_activity.return_value = agenda_result([appointment()], total=201)
         view.load()
         self.assertEqual(str(view.next_button.cget('state')), 'normal')
-        self.service.appointments_for_day.return_value = agenda_result([appointment()], total=201, offset=200)
+        self.service.clinical_activity.return_value = agenda_result([appointment()], total=201, offset=200)
         view.page(200)
-        self.assertEqual(self.service.appointments_for_day.call_args.kwargs['offset'], 200)
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['offset'], 200)
         self.assertEqual(str(view.previous_button.cget('state')), 'normal')
-        self.service.appointments_for_day.return_value = agenda_result()
+        self.service.clinical_activity.return_value = agenda_result()
         view.search()
-        self.assertEqual(self.service.appointments_for_day.call_args.kwargs['offset'], 0)
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['offset'], 0)
 
     def test_busy_and_readonly_states_protect_navigation_without_disabling_reading(self):
         view = self.agenda()
@@ -153,7 +198,7 @@ class ViewTests(TestCase):
         self.assertEqual(str(view.load_button.cget('state')), 'disabled')
         self.assertEqual(str(view.state_picker.cget('state')), 'disabled')
         view.load()
-        self.service.appointments_for_day.assert_not_called()
+        self.service.clinical_activity.assert_not_called()
 
     def test_result_from_a_replaced_connection_is_not_displayed(self):
         view = self.agenda()
@@ -182,11 +227,11 @@ class ViewTests(TestCase):
             callback = pick.call_args.args[2]
             callback(date(2026, 10, 10))
         self.assertEqual(view.date_var.get(), '2026-10-10')
-        self.assertEqual(self.service.appointments_for_day.call_args.kwargs['offset'], 0)
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['offset'], 0)
 
     def test_new_appointment_keeps_the_selected_day_and_patient(self):
         view = self.agenda()
-        self.service.appointments_for_day.return_value = agenda_result([appointment()])
+        self.service.clinical_activity.return_value = agenda_result([appointment()])
         view.date_var.set('2026-11-02')
         view.load()
         view.grid.tree.selection_set('0')
@@ -212,11 +257,14 @@ class ViewTests(TestCase):
         view = AgendaView(self.app, self.app, GridTable)
         view.pack(fill='both', expand=True, padx=16, pady=16)
         view.set_connected(True)
-        self.service.appointments_for_day.return_value = agenda_result([appointment()])
+        self.service.clinical_activity.return_value = agenda_result([appointment()])
         view.load()
         self.app.update()
         for widget in (view.previous_button, view.next_button, view.open_button,
-                       view.new_button, view.export_button):
+                       view.new_button, view.export_button, view.period_picker,
+                       view.patient_picker, view.doctor_picker, view.state_picker,
+                       view.date_entry, view.end_date_entry, view.end_calendar_button,
+                       view.day_next_button, view.clear_button):
             self.assert_inside(widget, self.app)
         _, y, _, height = view.grid.tree.bbox('0')
         self.assertLessEqual(y + height, view.grid.tree.winfo_height())
