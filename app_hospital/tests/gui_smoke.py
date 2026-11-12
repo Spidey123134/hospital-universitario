@@ -6,7 +6,8 @@ ventana propia por identificador HWND, sin recortar el escritorio.
 No modifica hospital_universitario. Elimina solamente su base UUID de prueba.
 """
 import argparse
-from datetime import date,datetime,timezone
+import calendar as month_calendar
+from datetime import date,datetime,timedelta,timezone
 import hashlib
 import json
 import os
@@ -77,9 +78,36 @@ def main():
         raise AssertionError('La lista de prueba no terminó su búsqueda.')
     def fully_visible(widget,window):
         window.update_idletasks()
-        return bool(widget.winfo_ismapped()) and widget.winfo_width()>1 and widget.winfo_height()>1 and widget.winfo_rootx()>=window.winfo_rootx() and widget.winfo_rooty()>=window.winfo_rooty() and widget.winfo_rootx()+widget.winfo_width()<=window.winfo_rootx()+window.winfo_width() and widget.winfo_rooty()+widget.winfo_height()<=window.winfo_rooty()+window.winfo_height()
+        if not widget.winfo_ismapped() or widget.winfo_width()<=1 or widget.winfo_height()<=1:
+            return False
+        left,top=widget.winfo_rootx(),widget.winfo_rooty()
+        right,bottom=left+widget.winfo_width(),top+widget.winfo_height()
+        ancestor=widget.master
+        while ancestor is not None:
+            if (left<ancestor.winfo_rootx() or top<ancestor.winfo_rooty()
+                    or right>ancestor.winfo_rootx()+ancestor.winfo_width()
+                    or bottom>ancestor.winfo_rooty()+ancestor.winfo_height()):
+                return False
+            if ancestor is window:
+                return True
+            ancestor=ancestor.master
+        return False
+    def reveal_home(widget):
+        app.update_idletasks()
+        canvas=app.home_scroll.canvas
+        bounds=canvas.bbox('all')
+        top=widget.winfo_rooty()-canvas.winfo_rooty()+canvas.canvasy(0)
+        canvas.yview_moveto(max(0,(top+widget.winfo_height()-canvas.winfo_height()+5)/max(1,bounds[3])))
+        app.update()
+        return fully_visible(widget,app) and widget.winfo_rooty()>=canvas.winfo_rooty() and widget.winfo_rooty()+widget.winfo_height()<=canvas.winfo_rooty()+canvas.winfo_height()
     password=os.environ.get('MYSQL_PWD','')
     connection=pymysql.connect(host=args.host,port=args.port,user=args.user,password=password,autocommit=True)
+    with connection.cursor() as cur:
+        cur.execute('SELECT @@port,@@datadir')
+        qa_port,qa_data=cur.fetchone()
+    if qa_port!=33087 or Path(qa_data).resolve()!=(ROOT.parent/'.qa'/'mysqlData').resolve():
+        connection.close()
+        raise AssertionError('La instancia no corresponde a la carpeta aislada de pruebas.')
     def snapshot_original():
         """Compara la base del usuario sin copiar ni publicar sus filas."""
         with connection.cursor() as cur:
@@ -119,7 +147,7 @@ def main():
             check('La interfaz abre 36 tablas',len(app.catalog)==36)
             initial_patient_ids={row['paciente_id'] for row in app.record_grid.rows}
             check('La primera lista conserva los treinta pacientes iniciales',len(initial_patient_ids)==30 and 1 in initial_patient_ids and app.service.counts()['pacientes']==30)
-            check('Las siete secciones principales incluyen Agenda y Administración',len(app.tabs.tabs())==7 and 'Agenda' in app.pages and 'Administración' in app.pages)
+            check('Las ocho secciones principales incluyen Hospitalización, Agenda y Administración',len(app.tabs.tabs())==8 and all(name in app.pages for name in ('Hospitalización','Agenda','Administración')))
             check('Al abrir se pliega la conexion y queda el estado conectado',not app.connection.winfo_ismapped() and not app._connection_visible and 'Conectado' in app.connection_badge.get())
             app.connection_button.invoke(); app.update()
             check('Configurar conexion permite revisar los campos sin cambiar la base',app.connection.winfo_ismapped() and app.connection_vars['database'].get()==database)
@@ -168,10 +196,15 @@ def main():
             app.status.set('Hospital abierto. Elige una tarea para empezar.')
             capture(app,'02_inicio.png')
             app.geometry('1020x700+30+20'); app.update()
-            check('En 1020x700 Completar datos queda visible en Inicio',fully_visible(app.cleanup_button,app))
-            check('En 1020x700 las tres acciones de mantenimiento quedan visibles',all(fully_visible(w,app) for w in (app.backup_button,app.restore_button,app.cleanup_button)))
-            check('En 1020x700 las nueve tareas de Inicio quedan visibles',len(app.home_actions)==9 and all(fully_visible(button,app) for button,_writes in app.home_actions))
-            next(button for button,_writes in app.home_actions if button.cget('text')=='Nuevo paciente').invoke(); wait(app)
+            check('En 1020x700 Completar datos es accesible en Inicio',reveal_home(app.cleanup_button))
+            check('En 1020x700 las tres acciones de mantenimiento son accesibles',all(reveal_home(w) for w in (app.backup_button,app.restore_button,app.cleanup_button)))
+            navigation=app.task_navigation
+            for area in navigation.area_picker.cget('values'):
+                navigation.area_var.set(area); navigation.select_area(); app.update()
+                check('Inicio1020x700 permite alcanzar las tareas del área '+area,len(app.home_actions)<=7 and all(reveal_home(button) for button,_writes in app.home_actions))
+            navigation.area_var.set('Pacientes'); navigation.select_area(); app.update()
+            reveal_home(navigation.buttons_by_id['new_patient'])
+            navigation.buttons_by_id['new_patient'].invoke(); wait(app)
             check('Nuevo paciente desde Inicio abre su formulario sin guardar',app.current_table=='pacientes' and app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==30)
             app.active_form_window.geometry('720x500'); app.update()
             form_buttons=[w for frame in app.active_form_window.winfo_children() for w in frame.winfo_children() if isinstance(w,ui.ttk.Button) and w.cget('text') in ('Guardar','Cancelar')]
@@ -365,6 +398,81 @@ def main():
             capture(app,'13_agenda_completa.png')
             app.goto_workflow('agendar_cita'); wait(app)
             check('El médico recién creado se puede elegir al agendar',created_doctor in app.workflow_form.maps['medico_id'].values())
+            # Hospitalización: ingreso guiado, cama, previsión y alta real son
+            # acciones distintas sobre esta misma base UUID, nunca sobre la real.
+            initial_hospitalizations=app.service.counts()['hospitalizaciones']
+            app.open_hospitalization('internados'); wait(app)
+            hospital=app.hospitalization_view
+            check('Hospitalización muestra los internados sin buscar uno por uno',hospital.patient_grid.rows and all(row['fecha_alta'] is None for row in hospital.patient_grid.rows))
+            hospital.admit_button.invoke(); wait(app)
+            admission=app.active_form
+            check('El ingreso ofrece consultas con paciente y médico identificados por nombre',bool(admission.options) and bool(admission.labels) and set(admission.controls)=={'consulta_ingreso_id','fecha_ingreso','motivo'})
+            admission.consultation_picker.current(0); admission._selected()
+            admitted_option=admission.options[admission.labels[admission.consultation_var.get()]]
+            entered_at=datetime.now().replace(microsecond=0)-timedelta(hours=3)
+            admission.controls['fecha_ingreso'].delete(0,'end'); admission.controls['fecha_ingreso'].insert(0,entered_at.isoformat(sep=' '))
+            admission.controls['motivo'].delete('1.0','end'); admission.controls['motivo'].insert('1.0','Observación para recorrido de hospitalización')
+            capture(app.active_form_window,'17_ingreso_paciente.png')
+            admission.save(); wait(app)
+            new_stay=hospital.patient_grid.selected()
+            check('Un solo formulario guarda el ingreso y selecciona al paciente',app.service.counts()['hospitalizaciones']==initial_hospitalizations+1 and new_stay is not None and new_stay['paciente_id']==admitted_option['paciente_id'] and new_stay['medico_id']==admitted_option['medico_id'])
+            new_stay_id=new_stay['hospitalizacion_id']; stay_expedient=new_stay['expediente_clinico']
+            free_bed=app.service.bed_overview(status='disponibles')['rows'][0]
+            app.open_hospitalization('camas'); wait(app)
+            hospital.beds_page.search_var.set(free_bed['camilla']); hospital.search('camas'); wait(app)
+            bed_index=next(i for i,row in enumerate(hospital.bed_grid.rows) if row['camilla_id']==free_bed['camilla_id'])
+            hospital.bed_grid.tree.selection_set(str(bed_index)); app.update()
+            hospital.assign_bed('camas'); wait(app)
+            bed_form=app.workflow_form
+            check('Elegir una cama conserva al paciente y la cama seleccionados',bed_form.maps['hospitalizacion_id'][bed_form.controls['hospitalizacion_id'].get()]==new_stay_id and bed_form.maps['camilla_id'][bed_form.controls['camilla_id'].get()]==free_bed['camilla_id'])
+            bed_form.controls['inicio'].delete(0,'end'); bed_form.controls['inicio'].insert(0,(entered_at+timedelta(minutes=1)).isoformat(sep=' '))
+            app.save_workflow(); wait(app)
+            occupied=lambda: next(row for row in app.service.bed_overview()['rows'] if row['camilla_id']==free_bed['camilla_id'])
+            check('Asignar cama vuelve a Hospitalización y muestra su ocupante',app.tabs.select()==str(app.pages['Hospitalización']) and occupied()['hospitalizacion_id']==new_stay_id and occupied()['disponibilidad']=='OCUPADA')
+            app.open_hospitalization('internados'); wait(app)
+            hospital.patients_page.search_var.set(stay_expedient); hospital.search('internados'); wait(app)
+            hospital.patient_grid.tree.selection_set(next(str(i) for i,row in enumerate(hospital.patient_grid.rows) if row['hospitalizacion_id']==new_stay_id)); app.update()
+            hospital.plan_departure('internados'); app.update()
+            planned_at=datetime.now().replace(microsecond=0)+timedelta(days=1,hours=2)
+            hospital.planning_window.date_var.set(planned_at.isoformat(sep=' ')); hospital.planning_window.save(); wait(app)
+            fresh_stay=lambda: next(row for row in app.service.hospitalization_overview(search=stay_expedient,status='todas')['rows'] if row['hospitalizacion_id']==new_stay_id)
+            check('Programar salida guarda la previsión y mantiene internado y cama ocupada',fresh_stay()['fecha_prevista_alta']==planned_at and fresh_stay()['fecha_alta'] is None and occupied()['disponibilidad']=='OCUPADA')
+            app.open_hospitalization('salidas'); wait(app)
+            hospital.calendar.set_month(planned_at.year,planned_at.month)
+            hospital.calendar.day_buttons[planned_at.date()].invoke(); wait(app)
+            check('El calendario muestra el día programado y lista a su paciente',hospital.calendar.counts.get(planned_at.date())==1 and any(row['hospitalizacion_id']==new_stay_id for row in hospital.discharge_grid.rows) and 'Sin fecha:' in hospital.calendar.legend_var.get())
+            hospital.discharge_grid.tree.selection_set(next(str(i) for i,row in enumerate(hospital.discharge_grid.rows) if row['hospitalizacion_id']==new_stay_id)); app.update()
+            hospital.plan_departure('salidas'); app.update()
+            changed_plan=planned_at+timedelta(days=2)
+            hospital.planning_window.date_var.set(changed_plan.isoformat(sep=' ')); hospital.planning_window.save(); wait(app)
+            check('Cambiar la previsión lleva el calendario al nuevo día sin perder al paciente',fresh_stay()['fecha_prevista_alta']==changed_plan and hospital._selected_day==changed_plan.date() and any(row['hospitalizacion_id']==new_stay_id for row in hospital.discharge_grid.rows))
+            hospital.discharge_grid.tree.selection_set(next(str(i) for i,row in enumerate(hospital.discharge_grid.rows) if row['hospitalizacion_id']==new_stay_id)); app.update()
+            hospital.plan_departure('salidas'); app.update(); hospital.planning_window.remove_button.invoke(); wait(app)
+            check('Quitar la previsión vuelve a Sin fecha y conserva la cama ocupada',fresh_stay()['fecha_prevista_alta'] is None and fresh_stay()['fecha_alta'] is None and occupied()['disponibilidad']=='OCUPADA' and hospital.upcoming_page.filter_var.get()=='Sin fecha' and any(row['hospitalizacion_id']==new_stay_id for row in hospital.discharge_grid.rows))
+            hospital.discharge_grid.tree.selection_set(next(str(i) for i,row in enumerate(hospital.discharge_grid.rows) if row['hospitalizacion_id']==new_stay_id)); app.update()
+            hospital.plan_departure('salidas'); app.update(); hospital.planning_window.date_var.set(planned_at.isoformat(sep=' ')); hospital.planning_window.save(); wait(app)
+            app.geometry('1020x700+30+20'); app.update()
+            last_calendar_day=date(planned_at.year,planned_at.month,month_calendar.monthrange(planned_at.year,planned_at.month)[1])
+            check('Hospitalización1020x700 conserva calendario completo, leyenda, acciones y paginación visibles',all(fully_visible(widget,app) for widget in (hospital.admit_button,hospital.upcoming_page.plan_button,hospital.upcoming_page.discharge_button,hospital.upcoming_page.next_button,hospital.calendar.day_buttons[planned_at.date()],hospital.calendar.day_buttons[last_calendar_day],*hospital.upcoming_page.legend_labels)))
+            capture(app,'18_salidas_calendario.png')
+            app.geometry('1280x850+30+20'); app.update()
+            hospital.discharge_grid.tree.selection_set(next(str(i) for i,row in enumerate(hospital.discharge_grid.rows) if row['hospitalizacion_id']==new_stay_id)); app.update()
+            hospital.confirm_discharge('salidas'); wait(app)
+            check('Confirmar alta abre revisión con el paciente elegido y explica liberar la cama',app.workflow_current['name']=='alta_hospitalaria' and app.workflow_form.maps['hospitalizacion_id'][app.workflow_form.controls['hospitalizacion_id'].get()]==new_stay_id and 'liberar cama' in app.workflow_save_button.cget('text'))
+            discharge_form=app.workflow_form
+            discharge_form.controls['fecha'].delete(0,'end'); discharge_form.controls['fecha'].insert(0,(datetime.now()+timedelta(days=1)).replace(microsecond=0).isoformat(sep=' '))
+            discharge_form.controls['resumen'].delete('1.0','end'); discharge_form.controls['resumen'].insert('1.0','Salida confirmada durante prueba aislada')
+            before_future_error=len(dialogs); app.save_workflow(); wait(app)
+            check('Una fecha futura no confirma el alta real ni libera la cama',fresh_stay()['fecha_alta'] is None and occupied()['disponibilidad']=='OCUPADA' and any(item[0]=='error' and 'Programar salida' in item[2] for item in dialogs[before_future_error:]))
+            del dialogs[before_future_error:]
+            discharge_form.controls['fecha'].delete(0,'end'); discharge_form.controls['fecha'].insert(0,datetime.now().replace(microsecond=0).isoformat(sep=' '))
+            app.save_workflow(); wait(app)
+            check('Solo confirmar el alta real cierra la estancia y libera la cama',fresh_stay()['fecha_alta'] is not None and occupied()['disponibilidad']=='DISPONIBLE' and occupied()['hospitalizacion_id'] is None and app.tabs.select()==str(app.pages['Hospitalización']))
+            app.open_hospitalization('internados'); wait(app)
+            hospital.patients_page.filter_var.set('Altas confirmadas'); hospital.change_filter('internados'); wait(app)
+            check('El historial conserva al paciente que ya salió con su fecha real',any(row['hospitalizacion_id']==new_stay_id and row['fecha_alta'] is not None for row in hospital.patient_grid.rows))
+            app.open_hospitalization('camas'); wait(app); hospital.clear_filters('camas'); wait(app)
+            capture(app,'19_camas_y_camillas.png')
             app.open_users(); wait(app)
             check('El superusuario abre el catálogo real de cuentas',app.user_view.grid.rows and app.service.can('users') and str(app.administration_tabs.tab(app.users_page,'state'))=='normal')
             app.user_view.new_button.invoke(); wait(app)
@@ -401,14 +509,16 @@ def main():
             check('La copia restaurada requiere iniciar sesión y mantiene ocultas las tablas',app.service is None and not app.record_grid.rows and app.login_window.title()=='Entrar al hospital')
             login_as(QA_SUPERUSER)
             check('La restauracion desde el boton conserva los datos',app.service.counts()['pacientes']==31 and app.service.counts()['citas']==55)
+            check('La restauración conserva las fechas previstas y reales de hospitalización',fresh_stay()['fecha_prevista_alta']==planned_at and fresh_stay()['fecha_alta'] is not None)
             check('Al abrir una base se limpian los formularios anteriores',app.workflow_current is None and app.workflow_form is None and not app.report_grid.rows)
             app.toggle_session(); app.update()
-            check('Cerrar sesión limpia todas las listas y deja los datos guardados',app.service is None and not app.catalog and not app.record_grid.rows and not app.agenda_view.grid.rows and not app.clinical_view.grid.rows and not app.admin_view.grid.rows and not app.user_view.grid.rows and not app.report_grid.rows)
+            check('Cerrar sesión limpia todas las listas y deja los datos guardados',app.service is None and not app.catalog and not app.record_grid.rows and not app.agenda_view.grid.rows and not app.clinical_view.grid.rows and not app.admin_view.grid.rows and not app.user_view.grid.rows and not app.report_grid.rows and not hospital.patient_grid.rows and not hospital.discharge_grid.rows and not hospital.bed_grid.rows)
             app.toggle_session(); wait(app)
             check('Volver a abrir muestra acceso normal sin repetir la configuración inicial',app.service is None and app.login_window.title()=='Entrar al hospital')
             login_as(QA_RECEPTION)
             check('Recepción inicia una sesión real con su rol',app.service.session.username==QA_RECEPTION and app.service.session.roles==frozenset({'RECEPCION'}))
-            doctor_button=next(button for button,_writes in app.home_actions if button.cget('text')=='Nuevo médico')
+            app.task_navigation.area_var.set('Equipo médico'); app.task_navigation.select_area(); app.update()
+            doctor_button=app.task_navigation.buttons_by_id['new_doctor']
             check('Recepción no puede administrar médicos ni cuentas',str(doctor_button.cget('state'))=='disabled' and str(app.administration_tabs.tab(app.users_page,'state'))=='disabled' and not app.service.can('users'))
             app.new_patient(); wait(app)
             check('Recepción puede abrir el alta de pacientes sin guardar cambios',app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==31 and str(app.new_button.cget('state'))=='normal')
@@ -433,7 +543,7 @@ def main():
         checks.append({'nombre':'La base hospital_universitario no cambia en la instancia aislada','correcta':snapshot_original()==original_before,'detalle':'Servidor exclusivo 127.0.0.1:33087; no se conectó al servicio MySQL del usuario.'})
         connection.close()
     passed=sum(x['correcta'] for x in checks)
-    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/patient_views.py','app_hospital/activity_views.py','app_hospital/admin_views.py','app_hospital/doctor_registration.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/authentication.py','app_hospital/login_views.py','app_hospital/user_accounts.py','app_hospital/reference_picker.py','app_hospital/validators.py','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
+    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/catalog.py','app_hospital/patient_views.py','app_hospital/activity_views.py','app_hospital/admin_views.py','app_hospital/doctor_registration.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/authentication.py','app_hospital/login_views.py','app_hospital/user_accounts.py','app_hospital/reference_picker.py','app_hospital/validators.py','app_hospital/discharge_planning.py','app_hospital/hospitalization_views.py','app_hospital/hospitalization_forms.py','app_hospital/task_navigation.py','08_planificacion_altas.sql','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
     report={'fecha_utc':datetime.now(timezone.utc).isoformat(),'estado':'APROBADO' if passed==len(checks) else 'FALLIDO','resumen':{'total':len(checks),'correctas':passed,'fallidas':len(checks)-passed},'pruebas':checks,'huellas_sha256':{name:hashlib.sha256((ROOT.parent/name).read_bytes()).hexdigest() for name in sources}}
     (ROOT.parent/'VALIDACION_INTERFAZ.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({'estado':report['estado'],'resumen':report['resumen'],'reporte':str(ROOT.parent/'VALIDACION_INTERFAZ.json')},ensure_ascii=True))

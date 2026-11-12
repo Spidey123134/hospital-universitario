@@ -1,10 +1,10 @@
 # Cómo usar la aplicación del hospital desde cero
 
-**Controles actuales:** empieza por la [guía rápida del 7 de noviembre de 2026](../GUIA_INTERFAZ_ACTUAL.md). Explica inicio de sesión, superusuario, usuarios y roles, agenda completa, consultas médicas y Administración. El PDF y las capturas de esta carpeta muestran una versión anterior y no se regeneraron con los nuevos controles.
+**Controles actuales:** empieza por la [guía rápida del 11 de noviembre de 2026](../GUIA_INTERFAZ_ACTUAL.md). Explica Inicio por áreas y tareas, sesión y roles, agenda completa, consultas médicas y Hospitalización con calendario de salidas y camas. El PDF y las capturas de esta carpeta muestran una versión anterior y no se regeneraron con los nuevos controles.
 
 Esta guía enseña a abrir la aplicación de Python, conectarla con tu base MySQL y trabajar mediante botones y formularios. Está escrita para alguien que nunca ha usado estas herramientas. Puedes registrar pacientes, citas, recetas y cobros de práctica sin escribir instrucciones SQL.
 
-Texto revisado: **7 de noviembre de 2026**. Incluye siete pestañas, filtros opcionales en Agenda y Consultas, calendarios, expediente de lectura y Administración. El PDF y el Word se conservan como documentos de versiones anteriores.
+Texto revisado: **11 de noviembre de 2026**. Incluye ocho pestañas, Inicio por tareas, filtros opcionales, próximas salidas con calendario, camas, expediente de lectura y Administración. El PDF y el Word se conservan como documentos de versiones anteriores.
 
 La aplicación es un programa de escritorio hecho en Python. MySQL guarda la información y la aplicación presenta las pantallas para consultarla y modificarla. Ambos deben estar disponibles en la computadora donde harás la demostración.
 
@@ -16,14 +16,14 @@ La aplicación es un programa de escritorio hecho en Python. MySQL guarda la inf
 4. Escribe los datos de tu servidor y pulsa **Probar conexión**.
 5. Lee el resultado. Si ya existe una base compatible, consérvala. Si todavía no existe, pulsa **Crear base con ejemplos**.
 6. Pulsa **Abrir hospital**. La primera vez configura el superusuario; después entra con tu usuario y contraseña de la aplicación.
-7. En **Inicio**, pulsa **Ver pacientes** para conocer los datos que ya están guardados.
+7. En **Inicio → Pacientes**, pulsa **Ver pacientes** para conocer los datos que ya están guardados.
 8. Sigue el ejercicio de **Registrar tu primer paciente**; después abre su expediente y agenda una cita.
 
 Si el proyecto ya abre y muestra registros, empieza directamente en la parte de uso de la aplicación. La creación de la base se hace una sola vez.
 
 Si ya tienes un acceso directo local del hospital en el Escritorio, puedes abrirlo para completar la conexión MySQL y después iniciar sesión. Descargar el repositorio en otra computadora utiliza el inicio general `ABRIR_HOSPITAL.bat` y la configuración MySQL de esa computadora.
 
-**Para una demostración breve:** abre el hospital, usa **Ver pacientes**, selecciona una persona y pulsa **Ver expediente**. Cierra esa ventana, pulsa **Nuevo paciente** en Inicio y sigue el ejercicio. Termina buscando la cita en **Agenda**. Los apartados de recetas, farmacia, facturas y hospitalización permiten continuar la práctica.
+**Para una demostración breve:** abre el hospital, usa **Ver pacientes**, selecciona una persona y pulsa **Ver expediente**. Cierra esa ventana, pulsa **Inicio → Pacientes → Registrar paciente** y sigue el ejercicio. Termina buscando la cita en **Agenda**. Los apartados de recetas, farmacia, facturas y hospitalización permiten continuar la práctica.
 
 ## Qué necesitas y qué es cada cosa
 
@@ -69,7 +69,7 @@ La documentación oficial describe el instalador y sus opciones: [Python en Wind
 
 Si ya tienes un servidor MySQL funcionando, conserva ese servidor y usa sus datos. Instalar únicamente Workbench no instala necesariamente el servicio que guarda los datos.
 
-**En la laptop donde se creó el proyecto:** ya se preparó un MySQL local. Abre `F:\Base de Datos\mysql_local\INICIAR_BASE_LOCAL.bat` y espera el mensaje de inicio. Los datos de conexión están en `F:\Base de Datos\mysql_local\CONEXION_PRIVADA.txt`. Usa servidor `127.0.0.1`, puerto `3307` y base `hospital_universitario`. Esa contraseña es privada de esa computadora; el archivo no está en GitHub y no se comparte con los compañeros.
+**En la computadora local preparada actualmente:** el acceso **Hospital Universitario** del Escritorio completa la conexión protegida a **127.0.0.1**, puerto **3306**, base **hospital_universitario**. La aplicación usa PyMySQL para comunicarse con MySQL Server. Workbench es otra herramienta para consultar la misma base y puede permanecer cerrado. La contraseña de la aplicación y la de MySQL son distintas.
 
 **En la computadora de cada compañero:** utiliza su propia instalación de MySQL y la contraseña que él o ella configuró. El puerto suele ser `3306`. Cada persona tendrá su copia independiente del hospital. Descargar el proyecto no instala automáticamente MySQL Server.
 
@@ -107,7 +107,7 @@ Antes de abrir una base, **Inicio** muestra la bienvenida y los pasos para conec
 | Campo | Ejemplo para un servidor en tu computadora |
 | --- | --- |
 | Servidor | `127.0.0.1` o `localhost` |
-| Puerto | `3306` en una instalación habitual; `3307` en la laptop del proyecto |
+| Puerto | `3306` en una instalación habitual; `3306` en la computadora local preparada |
 | Usuario | `root` o el usuario que te proporcionaron |
 | Contraseña | La que definiste al configurar MySQL |
 | Base de datos | `hospital_universitario` |
@@ -165,7 +165,7 @@ Las versiones anteriores pueden contener etiquetas como «domicilio ficticio» y
 2. Pulsa **Inicio → Completar datos del proyecto**.
 3. Lee la revisión. Si hay valores que puede actualizar, elige dónde se guardará el respaldo previo.
 4. Confirma la actualización y espera a que termine. Si no se puede guardar el respaldo, la aplicación no comienza a cambiar los datos.
-5. Lee el resumen, incluidos los campos que todavía requieren revisión. Vuelve a abrir las tablas en **Registros** y comprueba las ubicaciones señaladas.
+5. Lee el resumen, incluidos los campos que todavía requieren revisión. Vuelve a abrir las tablas en **Otros registros** y comprueba las ubicaciones señaladas.
 
 La revisión comprueba los campos de texto de las 36 tablas. Cambia solamente valores conocidos de versiones previas y conserva los campos que tu equipo ya modificó. No vuelve a crear la base, no agrega otra copia de las filas y no borra el trabajo. El archivo 07 de contactos queda como antecedente histórico; no tienes que ejecutarlo para usar este botón.
 
@@ -191,12 +191,13 @@ No llenes un signo vital vacío con un número inventado para quitar el hueco. U
 
 **Botón deshabilitado:** se ve atenuado y no responde. Puede faltar abrir la base, seleccionar una fila, tener permiso de escritura o terminar una operación. Lee el aviso y espera a que concluya la tarea en curso.
 
-## Reconocer las siete pestañas
+## Reconocer las ocho pestañas
 
 | Pestaña | Cuándo la usas |
 | --- | --- |
 | Inicio | Ver el resumen y abrir las tareas frecuentes con un botón. También contiene respaldo, restauración y mantenimiento. |
-| Registros | Ver las 36 tablas por área, buscar, agregar y editar mediante formularios. En Pacientes también abre el expediente. |
+| Otros registros | Acceso avanzado por tipo de registro, búsqueda, detalle y formularios. |
+| Hospitalización | Internados, calendario de próximas salidas, camas e ingreso guiado. |
 | Agenda | Ver todas las citas y aplicar filtros opcionales de período, paciente, médico, estado o texto. |
 | Operaciones | Elegir acciones por área o búsqueda opcional y guardar citas, hospitalización, farmacia y cobros. |
 | Consultas | Revisar Consultas médicas o abrir los Informes del hospital con búsqueda y páginas. |
@@ -205,16 +206,16 @@ No llenes un signo vital vacío con un número inventado para quitar el hueco. U
 
 Empieza en **Inicio**. Las tarjetas muestran pacientes, médicos, medicamentos, recetas y el total de registros. Una base recién creada contiene 30 pacientes y 18 médicos. Si un compañero ya agregó algo, el número puede ser mayor.
 
-Debajo tienes accesos directos como **Nuevo paciente**, **Nuevo médico**, **Agregar otro registro**, **Ver todas las citas**, **Administrar hospital** y **Consultas médicas**, además de los accesos a pacientes, citas y recetas. Abren las mismas tareas de las otras pestañas, con menos pasos.
+Debajo elige un **Área**: Pacientes, Equipo médico, Hospitalización, Atención, Estudios y laboratorio, Enfermería, Farmacia, Cobros o Administración. Solo aparecen unas pocas tareas con su explicación. Por ejemplo, Pacientes permite **Registrar paciente** y Atención permite **Ver todas las citas**. **Otros registros y catálogos** abre los demás formularios; **Consulta avanzada** lleva a la búsqueda por tipo de registro.
 
-Para revisar cuántas filas hay en cada tabla, pulsa **Ver detalle de las 36 tablas**. La lista se despliega debajo; **Ocultar detalle de las tablas** vuelve a cerrarla. **Actualizar resumen** vuelve a contar los datos del servidor. Abrir o cerrar ese detalle no cambia registros.
+Para revisar cuántas filas hay en cada tabla, pulsa **Ver resumen por tipo de registro**. La lista se despliega debajo; **Ocultar detalle de las tablas** vuelve a cerrarla. **Actualizar resumen** vuelve a contar los datos del servidor. Abrir o cerrar ese detalle no cambia registros.
 
 ![Inicio con tarjetas de resumen y accesos a las tareas frecuentes](imagenes/02_inicio.png)
 
 ## Ver y buscar pacientes
 
-1. En **Inicio**, pulsa **Ver pacientes**. También puedes entrar a **Registros**.
-2. En **Área**, elige **Pacientes** para acortar la lista de tablas. Después, en **Tabla**, elige **Pacientes (pacientes)**. También puedes conservar **Todas las áreas** y buscar allí la tabla.
+1. En **Inicio → Pacientes**, pulsa **Ver pacientes**. También puedes entrar a **Otros registros**.
+2. En **Área**, elige **Pacientes** para acortar la lista de tablas. Después, en **Tipo de registro**, elige **Pacientes · Pacientes**. También puedes conservar **Todas las áreas** y buscar allí la tabla.
 3. Mira las filas del centro. Cada fila es un paciente. La vista inicial muestra expediente, nombre completo, nacimiento, teléfono y estado activo o inactivo.
 4. Para ver las demás columnas de la tabla, marca **Todas las columnas**. Utiliza la barra horizontal si no caben. Para leer un registro completo en una ventana, selecciona una fila y pulsa **Ver detalle**.
 5. En **Buscar**, escribe una parte del nombre o del expediente. Pulsa el botón **Buscar**.
@@ -222,7 +223,7 @@ Para revisar cuántas filas hay en cada tabla, pulsa **Ver detalle de las 36 tab
 
 **Resultado esperado:** ves pacientes guardados en MySQL. Buscar filtra lo que se muestra; no elimina filas. Si no aparecen resultados, quita el filtro y revisa la escritura.
 
-El selector **Área** organiza las tablas por la parte del hospital a la que pertenecen. Cambiar el área solo cambia las opciones de la lista; no mueve ni elimina datos. El nombre entre paréntesis identifica la tabla para el equipo y no tienes que escribirlo como código.
+El selector **Área** organiza las tablas por la parte del hospital a la que pertenecen. Cambiar el área solo cambia las opciones de la lista; no mueve ni elimina datos. La etiqueta del tipo de registro incluye su área; no tienes que escribir nombres de tablas como código.
 
 La aplicación muestra hasta 200 filas por página. **Anterior** y **Siguiente** sirven para recorrer páginas cuando hay más registros. **Actualizar** vuelve a leer los datos del servidor.
 
@@ -238,7 +239,7 @@ Seleccionar una fila significa hacer un clic sobre ella para resaltarla. No bast
 
 El expediente reúne información de un paciente que antes había que buscar en varias tablas. Es una **vista de lectura**: consultar aquí no modifica la historia.
 
-1. En **Registros**, carga **Pacientes (pacientes)** y busca a la persona por nombre o expediente.
+1. En **Otros registros**, carga **Pacientes · Pacientes** y busca a la persona por nombre o expediente.
 2. Haz un clic en su fila.
 3. Pulsa **Ver expediente**, o haz doble clic en la fila del paciente. Se abre una ventana con su nombre completo, expediente, contacto y las alergias registradas.
 4. A la izquierda, elige una sección: **Contactos de emergencia**, **Alergias registradas**, **Pólizas y cobertura**, **Citas**, **Consultas médicas**, **Medicamentos recetados**, **Estudios y resultados**, **Hospitalizaciones** o **Facturas y pagos**.
@@ -249,17 +250,17 @@ El expediente reúne información de un paciente que antes había que buscar en 
 
 Las tarjetas superiores resumen consultas, recetas, estudios y el **saldo de facturas emitidas**. Ese saldo no suma facturas ABIERTAS ni ANULADAS. Las cifras se leen al abrir el expediente; si el equipo guarda cambios después, cierra y vuelve a abrirlo para actualizar la vista.
 
-Cada sección presenta hasta 50 filas. Si hay más, aparece un aviso y el total; para revisar los registros adicionales utiliza su tabla en **Registros** o la consulta preparada correspondiente. **Exportar sección mostrada** guarda las filas cargadas de esa sección con todas sus columnas originales, incluidas las que estén ocultas en pantalla. No exporta el expediente completo ni las 36 tablas.
+Cada sección presenta hasta 50 filas. Si hay más, aparece un aviso y el total; para revisar los registros adicionales utiliza su tabla en **Otros registros** o la consulta preparada correspondiente. **Exportar sección mostrada** guarda las filas cargadas de esa sección con todas sus columnas originales, incluidas las que estén ocultas en pantalla. No exporta el expediente completo ni las 36 tablas.
 
 ![Expediente de lectura con sus secciones y resumen del paciente](imagenes/08_expediente.png)
 
-Para reservar un horario de este paciente, pulsa **Agendar cita para este paciente** al pie del expediente. Se abre Operaciones con el paciente seleccionado; completa médico, fechas y motivo antes de guardar. El mismo acceso está en Registros como **Cita para paciente**. Un paciente inactivo puede consultarse, pero primero debe reactivarse su registro para agendar otra cita. Con una cuenta de solo consulta estos accesos de escritura permanecen deshabilitados.
+Para reservar un horario de este paciente, pulsa **Agendar cita para este paciente** al pie del expediente. Se abre Operaciones con el paciente seleccionado; completa médico, fechas y motivo antes de guardar. El mismo acceso está en Otros registros como **Cita para paciente**. Un paciente inactivo puede consultarse, pero primero debe reactivarse su registro para agendar otra cita. Con una cuenta de solo consulta estos accesos de escritura permanecen deshabilitados.
 
 ## Registrar tu primer paciente
 
 Vamos a crear un paciente ficticio para practicar. No cambies la tabla a otra mientras sigues este ejercicio.
 
-1. En **Inicio**, pulsa **Nuevo paciente**. También puedes elegir **Pacientes (pacientes)** en Registros y pulsar **Agregar paciente**.
+1. En **Inicio → Pacientes**, pulsa **Registrar paciente**. También puedes elegir **Pacientes · Pacientes** en Otros registros y pulsar **Agregar paciente**.
 2. Se abre una ventana de formulario, dividida en **Identificación**, **Datos personales**, **Contacto** y **Registro**.
 3. Escribe los datos de la siguiente tabla. Los campos con asterisco son obligatorios; algunos tienen un valor predeterminado.
 
@@ -331,7 +332,7 @@ Para dejar de utilizar un paciente o empleado cuando proceda, cambia su campo **
 
 Un contacto de emergencia pertenece a un paciente que ya está registrado. Lo seleccionaremos por su nombre y expediente.
 
-1. En **Registros**, cambia **Tabla** a **Contactos de emergencia (contactos_emergencia)**.
+1. En **Otros registros**, cambia **Tipo de registro** a **Contactos de emergencia · Pacientes**.
 2. Pulsa **Agregar registro**.
 3. Abre la lista de **Paciente** y elige a Daniela, identificándola por su nombre o expediente `UNI-PRUEBA-001`. La opción también muestra su identificador.
 4. Escribe nombre `Rosa Molina Campos`, parentesco `Madre`, teléfono `5500000077` y prioridad `1`.
@@ -351,12 +352,12 @@ Los 36 tipos de registros ya tienen ejemplos. Si el profesor pide más informaci
 
 Para un médico nuevo:
 
-1. Pulsa **Inicio → Nuevo médico** o **Administración → Nuevo médico**.
+1. Pulsa **Inicio → Equipo médico → Registrar médico** o **Administración → Nuevo médico**.
 2. Completa número de empleado único, departamento, nombre, apellidos y cédula profesional; por ejemplo `CEDULA-UNI-001` para la práctica. Puedes agregar contacto y una especialidad opcional.
 3. Pulsa **Guardar médico** y espera el aviso. El programa guarda juntos su registro personal, cédula y especialidad elegida; queda activo para agendar citas.
 4. Consulta el directorio de **Administración**, donde puedes buscar por nombre, cédula o especialidad. **Asignar especialidad** permite agregar otras especialidades después.
 
-Para otro tipo de dato, pulsa **Inicio → Agregar otro registro**, elige el tipo y abre su formulario. Administración también tiene accesos a **Personal**, **Departamentos** y **Especialidades**. Las cuentas se registran mediante **Administración → Usuarios y roles**, con sesión de superusuario; sus tablas no se editan directamente desde Registros.
+Para otro tipo de dato, pulsa **Inicio → Otros registros y catálogos**, elige el tipo y abre su formulario. Administración también tiene accesos a **Personal**, **Departamentos** y **Especialidades**. Las cuentas se registran mediante **Administración → Usuarios y roles**, con sesión de superusuario; sus tablas no se editan directamente desde Otros registros.
 
 Las listas indican qué registro previo se necesita. Estos son otros órdenes de trabajo frecuentes:
 
@@ -369,11 +370,11 @@ Las listas indican qué registro previo se necesita. Estos son otros órdenes de
 | Resultado de estudio | Orden del estudio |
 | Concepto o pago de factura | Factura; para el pago, factura emitida |
 
-Si falta la opción que necesitas en una lista, guarda primero ese registro de origen. Las tablas de acceso se consultan desde Registros y el superusuario gestiona las cuentas mediante Usuarios y roles.
+Si falta la opción que necesitas en una lista, guarda primero ese registro de origen. Las tablas de acceso se consultan desde Otros registros y el superusuario gestiona las cuentas mediante Usuarios y roles.
 
 ## Revisar todas las citas y filtrar la Agenda
 
-La pestaña **Agenda** comienza con **Todas las fechas**, **Todos los pacientes**, **Todos los médicos** y estado **Todos**. Se abre también desde **Inicio → Ver todas las citas**. Puedes ver los registros aunque no recuerdes una fecha o un nombre.
+La pestaña **Agenda** comienza con **Todas las fechas**, **Todos los pacientes**, **Todos los médicos** y estado **Todos**. Se abre también desde **Inicio → Atención → Ver todas las citas**. Puedes ver los registros aunque no recuerdes una fecha o un nombre.
 
 1. Pulsa **Agenda** o **Ver todas las citas**. Deja las listas en sus opciones generales para revisar el conjunto completo.
 2. Si quieres acotarlo, elige **Hoy**, **Últimos 7 días**, **Últimos 30 días** o **Rango de fechas**. Las fechas son opcionales; **Desde** y **Hasta** aceptan `AAAA-MM-DD` o Calendario. Para un solo día coloca la misma fecha en ambos campos. La muestra inicial tiene citas el `2026-10-10`.
@@ -403,7 +404,7 @@ Este ejemplo usa una fecha de práctica. Si el equipo ya ocupó ese horario, eli
 5. En **Fin**, elige el mismo día y revisa que quede `2026-11-02 10:30:00`. El fin debe ser posterior al inicio.
 6. En **Motivo**, escribe `Revisión de control`.
 7. Pulsa **Guardar operación**.
-8. En **Agenda**, consulta `2026-11-02` y busca a Daniela. También puedes localizarla en **Registros → Citas (citas)**. Anota el identificador de la cita si continuarás la práctica de confirmación.
+8. En **Agenda**, consulta `2026-11-02` y busca a Daniela. También puedes localizarla en **Otros registros → Citas (citas)**. Anota el identificador de la cita si continuarás la práctica de confirmación.
 
 **Resultado esperado:** una cita PROGRAMADA para el paciente y médico seleccionados. El sistema rechaza horarios que se solapen con otra cita del mismo paciente o médico.
 
@@ -419,7 +420,7 @@ Las capturas pueden usar fechas de ensayo distintas. Para este ejercicio utiliza
 
 Una cita reserva un horario. Una consulta registra la atención. Una receta se vincula con una consulta y después recibe sus renglones de medicamentos.
 
-1. En **Registros**, elige **Consultas (consultas)** y pulsa **Agregar registro**.
+1. En **Otros registros**, elige **Consultas · Atención médica** y pulsa **Agregar registro**.
 2. Para practicar sin vincular la cita anterior, selecciona a Daniela y un médico activo, deja la cita opcional vacía y elige tipo **URGENCIA**. Usa motivo `Valoración por congestión nasal` y fecha `2026-11-02 11:00:00`. Deja vacíos los datos opcionales que no utilizarás.
 3. Pulsa **Guardar**. Localiza la consulta y anota su identificador.
 4. Cambia a **Recetas (recetas)**, pulsa **Agregar registro** y selecciona esa consulta. Usa fecha `2026-11-02 11:05:00` y observación `Seguimiento en consulta externa`. Guarda y anota el identificador de la receta.
@@ -450,7 +451,7 @@ Si se rechaza, revisa el mensaje. No cambies directamente la cantidad del invent
 
 ## Crear una factura y registrar un pago
 
-1. En **Registros**, elige **Facturas (facturas)** y pulsa **Agregar registro**.
+1. En **Otros registros**, elige **Facturas · Cobros** y pulsa **Agregar registro**.
 2. Escribe folio `UNI-COBRO-001`, selecciona a Daniela y usa fecha `2026-11-02 12:00:00`. Deja la póliza opcional vacía para este ejemplo. Guarda.
 3. Cambia a **Conceptos de facturas (factura_detalle)**. Crea un concepto para esa factura con renglón `1`, descripción `Consulta de medicina general`, cantidad `1`, precio unitario `100.00` y descuento `0.00`. Guarda.
 4. En **Operaciones**, elige **Emitir factura**, selecciona la factura de ese folio y pulsa **Guardar operación**.
@@ -462,18 +463,21 @@ Si se rechaza, revisa el mensaje. No cambies directamente la cantidad del invent
 
 Los conceptos se modifican mientras la factura está ABIERTA. Emitirla cierra esa etapa. **Anular factura sin pagos** conserva la factura con estado ANULADA y exige que no tenga pagos.
 
-## Registrar una estancia y asignar camilla
+## Ingresar un paciente, programar su salida y asignar cama
 
-1. En **Registros**, elige **Hospitalizaciones (hospitalizaciones)** y pulsa **Agregar registro**.
-2. Selecciona una consulta de ingreso y el mismo paciente de esa consulta. Para practicar puedes usar la consulta de Daniela creada antes. Selecciona un médico responsable, ingreso `2026-11-02 11:30:00` y motivo `Observación y seguimiento`. Guarda.
-3. En **Consultas → Informes del hospital**, abre **Disponibilidad de camillas**. Identifica una camilla disponible y operativa.
-4. En **Operaciones**, elige **Asignar o trasladar camilla**. Selecciona la hospitalización que acabas de crear, esa camilla e inicio `2026-11-02 11:35:00`. Guarda.
-5. Actualiza **Disponibilidad de camillas**. Debe aparecer ocupada.
-6. Para terminar el ejemplo, en **Operaciones** elige **Dar alta hospitalaria**. Selecciona esa estancia, fecha `2026-11-02 13:00:00` y resumen `Alta con seguimiento en consulta externa`. Guarda.
+1. Abre **Hospitalización → Pacientes internados** y pulsa **Ingresar paciente**.
+2. Elige la consulta de Daniela creada en el ejercicio. El formulario toma de ella al paciente y al médico; revisa fecha y hora de ingreso y escribe el motivo. Guarda.
+3. Selecciona la estancia y pulsa **Asignar / trasladar cama**. Elige una cama operativa y libre, revisa el inicio de asignación y guarda. La aplicación conserva el historial de los traslados.
+4. Vuelve a la estancia y pulsa **Programar / cambiar salida**. Elige una fecha prevista y pulsa **Guardar fecha**.
+5. Abre **Próximas salidas**. Revisa el calendario, pulsa el día previsto y localiza a Daniela en la lista. También puedes usar Hoy, Próximos 7 días, Este mes, Sin fecha o Todos.
+6. Para cambiar o retirar la previsión, selecciona a la persona y vuelve a **Programar / cambiar salida**. **Sin fecha prevista** quita la fecha; el paciente permanece internado.
+7. Cuando el paciente ya haya salido, usa **Confirmar alta**. Revisa su fecha y resumen y confirma el cierre de la estancia. La fecha de alta debe ser posterior a sus notas y asignaciones.
 
-**Resultado esperado:** la hospitalización conserva ingreso y alta, y la camilla queda libre. Si hay notas o traslados posteriores, el alta debe tener una fecha posterior a ellos.
+**Resultado esperado:** programar una fecha no modifica el alta efectiva ni libera cama. La confirmación de alta sí cierra la estancia, libera la cama y conserva ambos datos en el historial. No se confirma el alta automáticamente cuando llega el día previsto.
 
-Un paciente no puede tener dos hospitalizaciones abiertas a la vez. Una camilla ocupada o en mantenimiento no debe asignarse. Usa la consulta de disponibilidad antes de cada asignación.
+En **Camas y camillas** puedes consultar disponibilidad, ocupación y mantenimiento. Los filtros y la búsqueda ayudan a localizar una cama, habitación o paciente. Un paciente no puede tener dos estancias abiertas a la vez; una cama ocupada o en mantenimiento no puede asignarse como libre.
+
+Médico, recepción y superusuario pueden programar la fecha prevista. Médico y superusuario confirman el alta real. Enfermería puede asignar o trasladar camas de acuerdo con sus permisos. Si una base antigua informa que falta habilitar planificación, el responsable debe actualizarla con respaldo previo; abrirla no realiza esa actualización automáticamente.
 
 ## Ver resultados reunidos y exportar una tabla
 
@@ -481,14 +485,14 @@ En **Consultas → Consultas médicas** se muestran las consultas clínicas con 
 
 Para guardar lo que estás revisando:
 
-1. Abre una tabla en **Registros**, la **Agenda**, una sección de un expediente o un resultado en **Consultas**.
+1. Abre una tabla en **Otros registros**, la **Agenda**, una sección de un expediente o un resultado en **Consultas**.
 2. Si estás buscando un conjunto concreto, aplica primero el filtro correspondiente.
-3. En Registros, Administración e Informes del hospital pulsa **Exportar página a CSV**. En Agenda y Consultas médicas, **Exportar filas mostradas**; en el expediente, **Exportar sección mostrada**. Elige una carpeta, escribe un nombre y guarda.
+3. En Otros registros, Administración e Informes del hospital pulsa **Exportar página a CSV**. En Agenda y Consultas médicas, **Exportar filas mostradas**; en el expediente, **Exportar sección mostrada**. Elige una carpeta, escribe un nombre y guarda.
 4. Abre el archivo con una hoja de cálculo o un editor de texto.
 
 **Resultado esperado:** un archivo con las filas cargadas de esa página o sección y **todas sus columnas originales**, incluidas las que estén ocultas en pantalla. Por ejemplo, la vista breve de pacientes muestra el nombre completo en una sola celda; el CSV conserva los campos de nombre y apellidos por separado. Marcar o desmarcar **Todas las columnas** no recorta el CSV.
 
-En Registros, Administración, Agenda, Consultas médicas e Informes del hospital hay hasta 200 filas por página; en cada sección del expediente, hasta 50. El CSV conserva el orden de las filas cargadas, incluido el que elegiste con una cabecera. No agrega las páginas que no cargaste. Los textos que pueden interpretarse como fórmulas de hoja de cálculo se guardan como texto.
+En Otros registros, Administración, Agenda, Consultas médicas e Informes del hospital hay hasta 200 filas por página; en cada sección del expediente, hasta 50. El CSV conserva el orden de las filas cargadas, incluido el que elegiste con una cabecera. No agrega las páginas que no cargaste. Los textos que pueden interpretarse como fórmulas de hoja de cálculo se guardan como texto.
 
 Un CSV no conserva por sí solo las 36 tablas, sus relaciones, rutinas y reglas. Para trasladar toda la base utiliza el respaldo completo.
 
@@ -531,7 +535,7 @@ El respaldo se recupera desde el botón de la aplicación. Dar doble clic en el 
 
 **No se puede instalar el conector.** Revisa internet y el mensaje de la ventana de preparación. Vuelve a abrir el iniciador después de resolver la conexión. Conserva el mensaje completo para quien mantiene el proyecto.
 
-**No conecta o aparece error 2003.** Comprueba que MySQL Server esté iniciado, que el servidor sea correcto y que usas su puerto TCP/IP. Para una instalación local normal suele ser 3306. El MySQL preparado en esta laptop usa 3307 y se inicia desde `mysql_local\INICIAR_BASE_LOCAL.bat`; no cambies entre ambos puertos al azar.
+**No conecta o aparece error 2003.** Comprueba que MySQL Server esté iniciado, que el servidor sea correcto y que usas su puerto TCP/IP. Para una instalación local normal suele ser 3306. La conexión local preparada actualmente usa 3306; cada computadora puede tener otra configuración.
 
 Si instalaste MySQL como servicio de Windows, abre Inicio, busca **Servicios** y abre esa herramienta. Localiza el servicio que configuraste, por ejemplo **MySQL80** o **MySQL84**. Si está detenido, haz clic derecho y selecciona **Iniciar**; Windows puede solicitar una cuenta con permiso de administrador. Vuelve después a **Probar conexión**. Consulta la [documentación oficial del servicio MySQL](https://dev.mysql.com/doc/refman/8.0/en/windows-start-service.html) para esta forma de inicio.
 
@@ -543,7 +547,7 @@ Si instalaste MySQL como servicio de Windows, abre Inicio, busca **Servicios** y
 
 **La base existe pero faltan tablas.** Puede tratarse de otra base con el mismo nombre o de una instalación incompleta. Conserva el mensaje y solicita revisión; no mezcles a ciegas instaladores distintos sobre los datos del equipo.
 
-**Lista vacía o registro no encontrado.** En Registros pulsa **Limpiar** y después **Actualizar**. Comprueba que estás en la tabla y base correctas. En Agenda y Consultas pulsa **Ver todo** para recuperar todas las fechas y personas. En Administración pulsa **Limpiar**; en Operaciones, **Ver todas**. Si buscas una relación, primero debe existir el registro de origen.
+**Lista vacía o registro no encontrado.** En Otros registros pulsa **Limpiar** y después **Actualizar**. Comprueba que estás en la tabla y base correctas. En Agenda y Consultas pulsa **Ver todo** para recuperar todas las fechas y personas. En Administración pulsa **Limpiar**; en Operaciones, **Ver todas**. Si buscas una relación, primero debe existir el registro de origen.
 
 **Expediente o folio repetido.** Busca el valor antes de volver a guardar. Si ya existe, edita ese registro cuando corresponda o utiliza un valor nuevo para un ejercicio distinto.
 
@@ -565,7 +569,7 @@ En este proyecto se eligió una copia en cada computadora. Cada integrante insta
 
 1. Prueba el proyecto en la computadora de la presentación.
 2. Verifica que MySQL esté iniciado y que conozcas la contraseña.
-3. Abre el hospital y confirma que aparecen pacientes, médicos y recetas. Usa **Ver detalle de las 36 tablas** para revisar el resto.
+3. Abre el hospital y confirma que aparecen pacientes, médicos y recetas. Usa **Ver resumen por tipo de registro** para revisar el resto.
 4. Prepara un paciente ficticio distinto para la demostración. Practica abrir su expediente, elegir una fecha en Calendario y consultar una cita en Agenda.
 5. Guarda una copia antes de que todo el equipo practique cambios. Si presentarán en otra computadora, restaura y prueba allí el respaldo con anticipación.
 

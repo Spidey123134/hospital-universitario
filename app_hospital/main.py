@@ -384,9 +384,10 @@ class HospitalApp(tk.Tk):
         self.session_button.pack(side='right',padx=(8,0))
         self.tabs=ttk.Notebook(self); self.tabs.pack(fill='both',expand=True,padx=20,pady=(0,16))
         self.pages={}
-        for label in ('Inicio','Registros','Agenda','Operaciones','Consultas','Administración','Guía'):
-            frame=ttk.Frame(self.tabs,padding=16); self.tabs.add(frame,text=label); self.pages[label]=frame
-        self._build_home(); self._build_records(); self._build_agenda(); self._build_operations(); self._build_reports(); self._build_administration(); self._build_help()
+        for label in ('Inicio','Registros','Agenda','Hospitalización','Operaciones','Consultas','Administración','Guía'):
+            frame=ttk.Frame(self.tabs,padding=16)
+            self.tabs.add(frame,text='Otros registros' if label=='Registros' else label); self.pages[label]=frame
+        self._build_home(); self._build_records(); self._build_agenda(); self._build_hospitalization(); self._build_operations(); self._build_reports(); self._build_administration(); self._build_help()
         self.tabs.bind('<<NotebookTabChanged>>',self._on_tab_changed)
         self.bind('<Control-f>',self.focus_search)
         self._poll_after=self.after(80,self._poll)
@@ -422,7 +423,7 @@ class HospitalApp(tk.Tk):
         self.style.configure('Treeview.Heading',font=('Segoe UI',9,'bold'),background='#e4edf3',foreground=INK,padding=(5,8),relief='flat')
         self.style.map('Treeview.Heading',background=[('active','#d5e6ed')])
         self.style.configure('TNotebook',background=BG,borderwidth=0)
-        self.style.configure('TNotebook.Tab',padding=(17,10),background='#e6eef3',foreground=MUTED,font=('Segoe UI',10,'bold'))
+        self.style.configure('TNotebook.Tab',padding=(11,10),background='#e6eef3',foreground=MUTED,font=('Segoe UI',10,'bold'))
         self.style.map('TNotebook.Tab',background=[('selected','white'),('active','#d8e9ee')],foreground=[('selected',BLUE)])
         self.style.configure('TEntry',padding=(7,6),fieldbackground='white',bordercolor='#ccdae3')
         self.style.configure('TCombobox',padding=(6,5),fieldbackground='white',background='#eaf1f5',bordercolor='#ccdae3')
@@ -461,17 +462,15 @@ class HospitalApp(tk.Tk):
         self.choose_record_button.configure(state='disabled' if busy or not connected or self.read_only or not can_add else 'normal')
         self.report_prev_button.configure(state='normal' if connected and not busy and self.report_offset>0 else 'disabled')
         self.report_next_button.configure(state='normal' if connected and not busy and self.report_offset+len(self.report_grid.rows)<self.report_total else 'disabled')
-        for button,writes in self.home_actions:
-            permission={'Nuevo paciente':self._allowed('create','pacientes'),'Nuevo médico':self._allowed('doctor'),
-                        'Agregar otro registro':can_add,'Agendar cita':self._allowed('workflow','agendar_cita')}.get(button.cget('text'),True)
-            button.configure(state='disabled' if busy or not connected or not permission or (writes and self.read_only) else 'normal')
+        self.task_navigation.set_connected(connected)
+        self.task_navigation.set_busy(busy)
         self.workflow_save_button.configure(state='disabled' if busy or not connected or self.read_only or self.workflow_form is None else 'normal')
         self.cleanup_button.configure(state='disabled' if busy or not connected or self.read_only or not self._allowed('admin') else 'normal')
         self.patient_record_button.configure(state='disabled' if busy or not connected or self.current_table!='pacientes' else 'normal')
         self.patient_appointment_button.configure(state='disabled' if busy or not connected or self.current_table!='pacientes' or self.read_only or not self._allowed('workflow','agendar_cita') else 'normal')
         self.agenda_view.set_connected(connected)
         self.agenda_view.set_busy(busy)
-        for view in (self.clinical_view,self.admin_view,self.user_view):
+        for view in (self.clinical_view,self.admin_view,self.user_view,self.hospitalization_view):
             view.set_connected(connected)
             view.set_busy(busy)
         can_users=connected and self._allowed('users')
@@ -512,6 +511,7 @@ class HospitalApp(tk.Tk):
         self._pending_page_load=False
         selected=self.tabs.select()
         if selected==str(self.pages['Agenda']): self.agenda_view.load()
+        elif selected==str(self.pages['Hospitalización']): self.hospitalization_view.load()
         elif selected==str(self.pages['Administración']): self._load_administration_page()
         elif selected==str(self.pages['Consultas']): self._load_consultation_page()
         elif selected==str(self.pages['Inicio']) and self._counts_dirty: self.refresh_counts()
@@ -668,8 +668,9 @@ class HospitalApp(tk.Tk):
         self.workflow_description.set('Inicia sesión para elegir una acción.'); self.workflow_filter_note.set('')
         self.home_note.set('Inicia sesión con tu cuenta del hospital para empezar.')
         self.count_summary.set('Todavía no hay una sesión abierta.'); self._counts_dirty=False; self._report_loaded=False
-        self._detail_visible=False; self.detail_frame.pack_forget(); self.detail_button.configure(text='Ver detalle de las 36 tablas')
-        for view in (self.agenda_view,self.clinical_view,self.admin_view,self.user_view): view.reset()
+        self._detail_visible=False; self.detail_frame.pack_forget(); self.detail_button.configure(text='Ver resumen por tipo de registro')
+        self._workflow_return=None
+        for view in (self.agenda_view,self.clinical_view,self.admin_view,self.user_view,self.hospitalization_view,self.task_navigation): view.reset()
         self.record_grid.fill([],[]); self.report_grid.fill([],[]); self.count_grid.fill([],[])
         for value in self.card_vars.values(): value.set('—')
         self.pagination.set(''); self.report_note.set(''); self.report_offset=self.report_total=0
@@ -759,6 +760,8 @@ class HospitalApp(tk.Tk):
             self.clinical_view.reset()
             self.admin_view.reset()
             self.user_view.reset()
+            self.hospitalization_view.reset()
+            self.task_navigation.reset()
             for name in ('patient_window','details_window'):
                 window=getattr(self,name,None)
                 if window is not None and window.winfo_exists(): window.destroy()
@@ -783,7 +786,7 @@ class HospitalApp(tk.Tk):
             if reports: self.report_picker.current(0)
             self._show_counts(counts)
             self._counts_dirty=False
-            self.home_note.set('Elige qué quieres hacer. Agenda y Consultas muestran todos los registros si no aplicas filtros.')
+            self.home_note.set('Elige un área y después la tarea. No necesitas conocer los nombres de las tablas.')
             self.connection_badge.set(('Solo consulta' if self.read_only else 'Conectado')+' · '+service.settings.database)
             self.set_connection_visible(False)
             self._set_ui_busy(False)
@@ -793,8 +796,9 @@ class HospitalApp(tk.Tk):
         self._run('Abriendo el hospital y contando los registros...',task,success)
 
     def _build_home(self):
-        page=self.pages['Inicio']
-        ttk.Label(page,text='Resumen del hospital',font=('Segoe UI',17,'bold')).pack(anchor='w')
+        self.home_scroll=ScrollFrame(self.pages['Inicio']); self.home_scroll.pack(fill='both',expand=True)
+        page=self.home_scroll.body
+        ttk.Label(page,text='Trabajar en el hospital',font=('Segoe UI',17,'bold')).pack(anchor='w')
         self.home_note=tk.StringVar(value='Abre tu base con los datos de conexión de arriba para comenzar.')
         ttk.Label(page,textvariable=self.home_note,style='Subtitle.TLabel',wraplength=920).pack(anchor='w',pady=(4,12))
         ttk.Label(page,textvariable=self.access_mode,style='Subtitle.TLabel',wraplength=920).pack(anchor='w',pady=(0,8))
@@ -802,25 +806,15 @@ class HospitalApp(tk.Tk):
         self.card_vars={}; self.home_actions=[]
         for i,(key,label) in enumerate([('pacientes','Pacientes'),('medicos','Médicos'),('medicamentos','Medicamentos'),('recetas','Recetas'),('_total','Registros totales')]):
             self.cards.columnconfigure(i,weight=1,uniform='cards')
-            frame=ttk.Frame(self.cards,style='White.TFrame',padding=(16,11)); frame.grid(row=0,column=i,sticky='nsew',padx=(0,8 if i<4 else 0))
+            frame=ttk.Frame(self.cards,style='White.TFrame',padding=(12,6)); frame.grid(row=0,column=i,sticky='nsew',padx=(0,8 if i<4 else 0))
             var=tk.StringVar(value='—'); self.card_vars[key]=var
-            ttk.Label(frame,textvariable=var,font=('Segoe UI',24,'bold'),style='White.TLabel').pack(anchor='w')
+            ttk.Label(frame,textvariable=var,font=('Segoe UI',19,'bold'),style='White.TLabel').pack(anchor='w')
             ttk.Label(frame,text=label,style='WhiteHint.TLabel').pack(anchor='w',pady=(3,0))
-        quick=ttk.Frame(page); quick.pack(fill='x',pady=(14,10)); self.quick_actions_frame=quick
-        for index,(label,command,writes) in enumerate([
-            ('Nuevo paciente',self.new_patient,True),
-            ('Nuevo médico',self.new_doctor,True),
-            ('Agregar otro registro',self.choose_new_record,True),
-            ('Ver pacientes',lambda:self.goto_table('pacientes'),False),
-            ('Ver todas las citas',lambda:self.open_agenda(clear=True),False),
-            ('Agendar cita',lambda:self.goto_workflow('agendar_cita'),True),
-            ('Administrar hospital',self.open_administration,False),
-            ('Consultas médicas',self.open_clinical_activity,False),
-            ('Consultar recetas',lambda:self.goto_report('recetas'),False),
-        ]):
-            quick.columnconfigure(index%3,weight=1,uniform='quick')
-            button=ttk.Button(quick,text=label,command=command,style='Accent.TButton' if label=='Nuevo paciente' else 'TButton')
-            button.grid(row=index//3,column=index%3,sticky='ew',padx=(0,8),pady=(0,7)); self.home_actions.append((button,writes))
+        from .task_navigation import TaskNavigationView
+        quick=ttk.Frame(page); quick.pack(fill='both',expand=True,pady=(10,6)); self.quick_actions_frame=quick
+        self.task_navigation=TaskNavigationView(quick,self)
+        self.task_navigation.pack(fill='both',expand=True)
+        self.home_actions=self.task_navigation.action_buttons
         tools=ttk.Frame(page,style='White.TFrame',padding=(14,9)); tools.pack(side='bottom',fill='x',pady=(10,0)); self.home_tools=tools
         ttk.Label(tools,text='Copias y mantenimiento',style='WhiteHint.TLabel').pack(anchor='w',pady=(0,6))
         toolbuttons=ttk.Frame(tools,style='White.TFrame'); toolbuttons.pack(fill='x')
@@ -828,7 +822,7 @@ class HospitalApp(tk.Tk):
         self.restore_button=ttk.Button(toolbuttons,text='Restaurar respaldo en base nueva',command=self.restore); self.restore_button.pack(side='left',padx=8)
         self.cleanup_button=ttk.Button(toolbuttons,text='Completar datos del proyecto',command=self.complete_project_data); self.cleanup_button.pack(side='left')
         detailbar=ttk.Frame(page); detailbar.pack(fill='x',pady=(0,5)); self.database_detail_bar=detailbar
-        self.detail_button=ttk.Button(detailbar,text='Ver detalle de las 36 tablas',command=self.toggle_database_detail); self.detail_button.pack(side='left')
+        self.detail_button=ttk.Button(detailbar,text='Ver resumen por tipo de registro',command=self.toggle_database_detail); self.detail_button.pack(side='left')
         ttk.Button(detailbar,text='Actualizar resumen',command=self.refresh_counts).pack(side='right')
         self.detail_frame=ttk.Frame(page)
         self.count_summary=tk.StringVar(value='Todavía no hay una base abierta.')
@@ -845,9 +839,11 @@ class HospitalApp(tk.Tk):
         self._home_connected=connected
         if connected:
             self.welcome_instructions.pack_forget()
-            self.cards.pack(fill='x',before=self.home_tools)
-            self.quick_actions_frame.pack(fill='x',pady=(14,10),before=self.home_tools)
-            self.database_detail_bar.pack(fill='x',pady=(0,5),before=self.home_tools)
+            for frame in (self.cards,self.quick_actions_frame,self.database_detail_bar,self.home_tools): frame.pack_forget()
+            self.quick_actions_frame.pack(fill='x',pady=(6,10))
+            self.cards.pack(fill='x',pady=(8,6))
+            self.database_detail_bar.pack(fill='x',pady=(0,5))
+            self.home_tools.pack(fill='x',pady=(10,0))
         else:
             for frame in (self.cards,self.quick_actions_frame,self.database_detail_bar,self.detail_frame): frame.pack_forget()
             self.welcome_instructions.pack(fill='x',pady=(4,12),before=self.home_tools)
@@ -855,11 +851,11 @@ class HospitalApp(tk.Tk):
     def toggle_database_detail(self):
         self._detail_visible=not self._detail_visible
         if self._detail_visible:
-            self.detail_frame.pack(fill='both',expand=True)
+            self.detail_frame.pack(fill='both',expand=True,before=self.home_tools)
             self.detail_button.configure(text='Ocultar detalle de las tablas')
         else:
             self.detail_frame.pack_forget()
-            self.detail_button.configure(text='Ver detalle de las 36 tablas')
+            self.detail_button.configure(text='Ver resumen por tipo de registro')
 
     def new_patient(self):
         if self.read_only: return self._error('Tu cuenta permite consultar. Para registrar pacientes necesitas permisos de escritura.')
@@ -877,6 +873,26 @@ class HospitalApp(tk.Tk):
     def choose_new_record(self):
         from .admin_views import show_record_chooser
         show_record_chooser(self)
+
+    def register_record(self,table):
+        if table=='hospitalizaciones': return self.new_hospitalization()
+        self.goto_table(table,after_load=self.new_record)
+
+    def new_hospitalization(self):
+        from .hospitalization_forms import show_admission_form
+        return show_admission_form(self)
+
+    def _build_hospitalization(self):
+        from .hospitalization_views import HospitalizationView
+        self.hospitalization_view=HospitalizationView(self.pages['Hospitalización'],self,GridTable)
+        self.hospitalization_view.pack(fill='both',expand=True)
+
+    def open_hospitalization(self,kind='internados'):
+        if self.busy: return
+        if self.service is None: return self._error('Inicia sesión para consultar las hospitalizaciones.')
+        self.hospitalization_view.select_section(kind)
+        if self.tabs.select()==str(self.pages['Hospitalización']): self.hospitalization_view.load()
+        else: self.tabs.select(self.pages['Hospitalización'])
 
     def _build_administration(self):
         from .admin_views import AdministrationView, UserAccountsView
@@ -961,6 +977,9 @@ class HospitalApp(tk.Tk):
             if self.read_only: raise ValueError('Tu cuenta permite consultar. Para guardar operaciones necesitas permisos de escritura.')
             index=next(i for i,w in enumerate(self.workflows_data) if w['name']==name)
         except (ValueError,StopIteration) as exc: return self._error(str(exc) or 'No se encontró esa operación.')
+        self._workflow_return=None
+        if initial and name in ('alta_hospitalaria','asignar_camilla') and self.tabs.select()==str(self.pages['Hospitalización']):
+            self._workflow_return='internados' if name=='alta_hospitalaria' else 'camas'
         self.workflow_category.set('Todas las acciones'); self.workflow_search.set(''); self.filter_workflows()
         self.tabs.select(self.pages['Operaciones']); self.workflow_picker.current(index)
         self.select_workflow(initial=initial)
@@ -1038,7 +1057,7 @@ class HospitalApp(tk.Tk):
     def _build_records(self):
         page=self.pages['Registros']
         heading=ttk.Frame(page); heading.pack(fill='x',pady=(0,10))
-        ttk.Label(heading,text='Todos los registros del hospital',font=('Segoe UI',16,'bold')).pack(side='left')
+        ttk.Label(heading,text='Otros registros y catálogos',font=('Segoe UI',16,'bold')).pack(side='left')
         self.choose_record_button=ttk.Button(heading,text='Agregar otro registro',command=self.choose_new_record)
         self.choose_record_button.pack(side='right')
         line=ttk.Frame(page); line.pack(fill='x')
@@ -1046,7 +1065,7 @@ class HospitalApp(tk.Tk):
         self.module_picker=ttk.Combobox(line,state='readonly',width=22,values=['Todas las áreas'])
         self.module_picker.set('Todas las áreas'); self.module_picker.pack(side='left',padx=(0,14))
         self.module_picker.bind('<<ComboboxSelected>>',self.select_module)
-        ttk.Label(line,text='Qué quieres ver').pack(side='left',padx=(0,7))
+        ttk.Label(line,text='Tipo de registro').pack(side='left',padx=(0,7))
         self.table_picker=ttk.Combobox(line,state='readonly',width=55)
         self.table_picker.pack(side='left',fill='x',expand=True); self.table_picker.bind('<<ComboboxSelected>>',self.select_table)
         ttk.Button(line,text='Actualizar',command=self.load_records).pack(side='right',padx=(8,0))
@@ -1174,7 +1193,7 @@ class HospitalApp(tk.Tk):
             self.table_note.set(note)
             label={'pacientes':'Agregar paciente','medicos':'Agregar médico','personal':'Agregar personal',
                    'departamentos':'Agregar departamento','especialidades':'Agregar especialidad',
-                   'medico_especialidad':'Asignar especialidad'}.get(name,'Agregar registro')
+                   'medico_especialidad':'Asignar especialidad','hospitalizaciones':'Ingresar paciente'}.get(name,'Agregar registro')
             self.new_button.configure(text=label)
             self.new_button.configure(state='normal' if info.get('can_create') else 'disabled')
             self.edit_button.configure(state='normal' if info.get('can_update') else 'disabled')
@@ -1261,6 +1280,7 @@ class HospitalApp(tk.Tk):
     def new_record(self):
         if self.read_only: return self._error('Tu cuenta permite consultar. Para agregar registros necesitas permisos de escritura.')
         if self.current_table=='medicos': self.new_doctor()
+        elif self.current_table=='hospitalizaciones': self.new_hospitalization()
         elif self.current_table: self._record_form()
         else: self._error('Primero abre el hospital.')
     def edit_record(self):
@@ -1362,6 +1382,7 @@ class HospitalApp(tk.Tk):
         items=self._filtered_workflows()
         if not 0<=i<len(items): return
         workflow=items[i]; self.workflow_current=workflow
+        self.workflow_save_button.configure(text='Confirmar alta y liberar cama' if workflow['name']=='alta_hospitalaria' else 'Guardar operación')
         self.workflow_description.set(workflow.get('description',''))
         self.workflow_result.set('')
         self.workflow_form=None
@@ -1388,12 +1409,20 @@ class HospitalApp(tk.Tk):
             workflow=self.workflow_current; values=self.workflow_form.values()
         except ValueError as exc: return self._error(str(exc))
         if self.busy: return
-        if not messagebox.askyesno('Guardar operación',workflow['label']+': se guardará en la base '+service.settings.database+'.\n\n¿Continuar?',parent=self): return
+        if workflow['name']=='alta_hospitalaria':
+            prompt='Confirma que el paciente ya salió del hospital. Se cerrará su estancia y se liberará su cama.\n\nPara indicar una salida futura utiliza Hospitalización → Próximas salidas → Programar salida.\n\n¿Confirmar el alta real?'
+        else: prompt=workflow['label']+': se guardará en la base '+service.settings.database+'.\n\n¿Continuar?'
+        if not messagebox.askyesno('Confirmar alta' if workflow['name']=='alta_hospitalaria' else 'Guardar operación',prompt,parent=self): return
+        return_to=getattr(self,'_workflow_return',None)
         def success(result):
             self._counts_dirty=True
+            self.hospitalization_view.invalidate()
             self.workflow_result.set('Operación guardada. '+display(result.get('message',result.get('id',''))))
             self.status.set('Operación guardada en MySQL. Actualiza los registros o consultas para ver el resultado.')
             messagebox.showinfo('Operación guardada',self.workflow_result.get(),parent=self)
+            if return_to:
+                self._workflow_return=None
+                self.open_hospitalization(return_to)
         self._run('Registrando la operación...',lambda:service.run_workflow(workflow['name'],values),success)
 
     def _build_reports(self):

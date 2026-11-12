@@ -84,7 +84,8 @@ class AppLoginTests(TestCase):
 
     def test_reception_session_does_not_enable_doctor_or_account_management(self):
         self.app.open_hospital(); self.finish_login(('RECEPCION',))
-        doctor=next(button for button,_write in self.app.home_actions if button.cget('text')=='Nuevo médico')
+        self.app.task_navigation.area_var.set('Equipo médico'); self.app.task_navigation.select_area()
+        doctor=self.app.task_navigation.buttons_by_id['new_doctor']
         self.assertEqual(str(doctor.cget('state')),'disabled')
         self.assertEqual(str(self.app.administration_tabs.tab(self.app.users_page,'state')),'disabled')
         self.app.open_users()

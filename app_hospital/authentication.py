@@ -28,7 +28,7 @@ _WORKFLOWS = {
     'LABORATORIO': frozenset(),
     'ENFERMERIA': frozenset(('asignar_camilla',)),
 }
-_ACTIONS = frozenset(('read', 'create', 'update', 'workflow', 'users', 'admin', 'doctor'))
+_ACTIONS = frozenset(('read', 'create', 'update', 'workflow', 'users', 'admin', 'doctor', 'plan_discharge'))
 _LOGIN_ERROR = 'No se pudo iniciar sesión. Revisa el usuario y la contraseña.'
 _ACCOUNT_QUERY = """SELECT u.usuario_id,u.personal_id,u.nombre_usuario,u.password_hash,
     u.activo AS usuario_activo,p.activo AS personal_activo,r.nombre AS rol
@@ -92,6 +92,8 @@ def can(service, action, target=None):
         return True
     if action == 'read':
         return True
+    if action == 'plan_discharge':
+        return bool(session.roles & {'MEDICO', 'RECEPCION'})
     if action in ('admin', 'users', 'doctor'):
         return False
     maps = _WORKFLOWS if action == 'workflow' else _WRITE_TABLES

@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import json
 from contextlib import ExitStack
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -84,6 +84,16 @@ class PlanTests(TestCase):
 
 
 class PreservationTests(TestCase):
+    def test_expected_snapshot_keeps_planned_discharge_unchanged_during_text_cleanup(self):
+        planned=datetime(2026,11,15,10,30)
+        before=snapshot('hospitalizaciones',{'hospitalizacion_id':1,'motivo':'Motivo original',
+            'fecha_prevista_alta':planned,'fecha_alta':None})
+        change=entry('hospitalizaciones',{'hospitalizacion_id':1},'motivo',old='Motivo original',new='Observación hospitalaria')
+        changes,_report=cleanup._pending(plan(change),before)
+        after=cleanup._expected_after(before,changes)
+        self.assertEqual(after['hospitalizaciones'][(1,)]['fecha_prevista_alta'],planned)
+        self.assertIsNone(after['hospitalizaciones'][(1,)]['fecha_alta'])
+        self.assertEqual(after['hospitalizaciones'][(1,)]['motivo'],'Observación hospitalaria')
     def test_duration_correction_is_restricted_and_does_not_touch_team_recipes(self):
         change = entry('receta_detalle', {'receta_id': 5, 'renglon': 1},
                        'duracion_dias', old='4', new=2)
@@ -152,6 +162,43 @@ class PreservationTests(TestCase):
         self.assertEqual(after["pacientes"][(1,)]["peso"], Decimal("65.50"))
         self.assertEqual(after["pacientes"][(1,)]["fecha_nacimiento"], date(2000, 1, 1))
         self.assertEqual(after["pacientes"][(1,)]["activo"], 1)
+
+
+class SchemaExtensionTests(TestCase):
+    def schema(self,extra=None,missing=None):
+        columns=[]
+        keys=[]
+        for table,names in expected_structure()[0].items():
+            for name in names:
+                if (table,name)==missing: continue
+                columns.append({'table_name':table,'name':name,'data_type':'varchar',
+                    'is_nullable':'YES','generated':'','max_length':250})
+            for name in cleanup.PRIMARY_KEYS[table]:
+                keys.append({'table_name':table,'name':name,'constraint_name':'PRIMARY','ref_table':None})
+        if extra:
+            extension=dict(table_name='hospitalizaciones',name='fecha_prevista_alta',
+                data_type='datetime',is_nullable='YES',generated='',max_length=None)
+            extension.update(extra)
+            columns.append(extension)
+        cursor=Mock()
+        cursor.fetchall.side_effect=[columns,keys]
+        return cleanup._schema(cursor,'hospital_prueba_estructura')
+
+    def test_original_schema_remains_compatible(self):
+        metadata,_foreign=self.schema()
+        self.assertNotIn('fecha_prevista_alta',metadata['hospitalizaciones'])
+
+    def test_only_known_nullable_datetime_extension_is_allowed_and_preserved(self):
+        metadata,_foreign=self.schema(extra={'max_length':None})
+        self.assertEqual(metadata['hospitalizaciones']['fecha_prevista_alta']['data_type'],'datetime')
+
+    def test_wrong_extension_type_nullability_or_generated_expression_is_rejected(self):
+        for extra in ({'data_type':'varchar'},{'is_nullable':'NO'},{'generated':'fecha_ingreso'}):
+            with self.subTest(extra=extra),self.assertRaises(ServiceError): self.schema(extra=extra)
+
+    def test_unknown_extra_columns_and_missing_original_fields_still_fail(self):
+        with self.assertRaises(ServiceError): self.schema(extra={'name':'otro_campo'})
+        with self.assertRaises(ServiceError): self.schema(extra={'max_length':None},missing=('hospitalizaciones','motivo'))
 
 
 class RecoveryTests(TestCase):

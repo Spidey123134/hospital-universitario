@@ -114,7 +114,7 @@ def _load_plan():
 
 
 def _schema(cur, database):
-    cur.execute("SELECT TABLE_NAME AS table_name,COLUMN_NAME AS name,DATA_TYPE AS data_type,"
+    cur.execute("SELECT TABLE_NAME AS table_name,COLUMN_NAME AS name,DATA_TYPE AS data_type,IS_NULLABLE AS is_nullable,"
                 "GENERATION_EXPRESSION AS `generated`,CHARACTER_MAXIMUM_LENGTH AS max_length "
                 "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=%s ORDER BY ORDINAL_POSITION", (database,))
     metadata = {t: {} for t in TABLES}
@@ -133,8 +133,17 @@ def _schema(cur, database):
             if row["ref_table"]:
                 foreign[table].add(row["name"])
     expected_columns, _ = expected_structure()
-    if any(set(metadata[t]) != expected_columns[t] or tuple(primary[t]) != PRIMARY_KEYS[t] for t in TABLES):
-        raise ServiceError("La estructura no coincide con las 36 tablas originales. No se actualizó ningún dato.")
+    from .discharge_planning import COLUMN
+    for table in TABLES:
+        actual = set(metadata[table])
+        if table == 'hospitalizaciones' and COLUMN in actual:
+            optional = metadata[table][COLUMN]
+            if (optional['data_type'] != 'datetime' or optional['is_nullable'] != 'YES'
+                    or optional['generated']):
+                raise ServiceError("La planificación de altas tiene una estructura incompatible. No se actualizó ningún dato.")
+            actual.remove(COLUMN)
+        if actual != expected_columns[table] or tuple(primary[table]) != PRIMARY_KEYS[table]:
+            raise ServiceError("La estructura no coincide con las 36 tablas originales y sus extensiones conocidas. No se actualizó ningún dato.")
     return metadata, foreign
 
 

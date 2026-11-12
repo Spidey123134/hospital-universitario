@@ -384,7 +384,7 @@ class HospitalService:
                      "primary": primary, "generated": generated, "auto_increment": auto,
                      "max_length": r["max_length"], "enum_values": enum,
                      "reference": refs.get(r["name"]),
-                     "editable_create": table not in ROUTINE_ONLY | ACCESS_READONLY and not generated and not auto and r["name"] not in CREATE_READONLY.get(table, set()),
+                     "editable_create": table not in ROUTINE_ONLY | ACCESS_READONLY and not generated and not auto and r["name"] not in CREATE_READONLY.get(table, set()) and not (table == "hospitalizaciones" and r["name"] == "fecha_prevista_alta"),
                      "editable_update": table not in ROUTINE_ONLY | ACCESS_READONLY | HISTORY_READONLY and not generated and not primary and r["name"] not in UPDATE_READONLY.get(table, set())}
                 if r["name"] == "password_hash":
                     c["editable_create"] = c["editable_update"] = False
@@ -433,6 +433,30 @@ class HospitalService:
         self._authorize('read')
         from .doctor_registration import doctor_directory
         return doctor_directory(self, search, active, limit, offset)
+
+    def discharge_planning_status(self):
+        from .discharge_planning import discharge_planning_status
+        return discharge_planning_status(self)
+
+    def enable_discharge_planning(self):
+        from .discharge_planning import enable_discharge_planning
+        return enable_discharge_planning(self)
+
+    def hospitalization_overview(self, search="", status="internados", date_from=None, date_to=None, limit=200, offset=0):
+        from .discharge_planning import hospitalization_overview
+        return hospitalization_overview(self, search, status, date_from, date_to, limit, offset)
+
+    def plan_discharge(self, hospitalizacion_id, fecha_prevista):
+        from .discharge_planning import plan_discharge
+        return plan_discharge(self, hospitalizacion_id, fecha_prevista)
+
+    def bed_overview(self, search="", status="todas", limit=200, offset=0):
+        from .discharge_planning import bed_overview
+        return bed_overview(self, search, status, limit, offset)
+
+    def hospitalization_admission_options(self, search="", limit=500):
+        from .discharge_planning import hospitalization_admission_options
+        return hospitalization_admission_options(self, search, limit)
 
     def create_user_account(self, values):
         from .user_accounts import create_user_account
@@ -815,6 +839,8 @@ class HospitalService:
         if set(values) - set(fields):
             raise ServiceError("La operación contiene campos no permitidos.")
         clean = {n: self._coerce(values.get(n), f) for n, f in fields.items()}
+        if name == 'alta_hospitalaria' and clean['fecha'] > datetime.now():
+            raise ServiceError('Para una salida futura usa Programar salida. Confirma el alta cuando el paciente haya salido.')
         if "procedure" in w:
             params = list(clean.values())
             with self._connection() as conn, conn.cursor() as cur:
@@ -873,6 +899,7 @@ class HospitalService:
                     if statement.upper().startswith("CREATE DATABASE"):
                         created = True
             self._metadata.clear()
+            self.enable_discharge_planning()
             counts = self.counts()
             return {"success": True, "database": self.settings.database, "counts": counts, "total_rows": sum(counts.values()), "table_count": len(counts)}
         except ServiceError as exc:
@@ -957,6 +984,10 @@ class HospitalService:
                     if statement.upper().startswith("CREATE DATABASE"):
                         created = True
             self._metadata.clear()
+            # Reconocer únicamente la extensión v1 conocida antes de validar
+            # las listas exactas. Los respaldos anteriores sin ella siguen válidos.
+            if 'fecha_prevista_alta' in payload['tables']['hospitalizaciones']['columns']:
+                self.enable_discharge_planning()
             # Validate column sets before any INSERT; generated values are rebuilt.
             for table in TABLES:
                 names = [c["name"] for c in self.columns(table) if not c["generated"]]
@@ -974,6 +1005,7 @@ class HospitalService:
                     cur.execute(statement)
                     while cur.nextset():
                         pass
+            self.enable_discharge_planning()
             return {"success": True, "database": self.settings.database, "tables": len(TABLES), "rows": total, "counts": self.counts()}
         except ServiceError as exc:
             if created:

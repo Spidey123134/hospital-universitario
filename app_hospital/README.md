@@ -2,7 +2,7 @@
 
 La interfaz está programada en Python con Tkinter. MySQL conserva la información; PyMySQL conecta las ventanas con el servidor. No se necesita Workbench para utilizar el programa ni hay una caja para ejecutar SQL.
 
-La versión del **7 de noviembre de 2026** agrega inicio de sesión con roles y superusuario, agenda completa y consultas médicas con filtros opcionales, informes con páginas y Administración con altas guiadas de médicos y usuarios. Valida el formato de correos y coloca primero al paciente recién guardado. Conserva las mismas dependencias, estructura MySQL y carga inicial de 36 tablas con 789 registros. Consulta la **[guía rápida actual](../GUIA_INTERFAZ_ACTUAL.md)**.
+La versión del **11 de noviembre de 2026** organiza Inicio por áreas y tareas y agrega **Hospitalización** con internados, calendario de salidas previstas y camas. Separa la previsión de salida del alta real; conserva sesión con roles, médicos y cuentas guiadas, agenda completa, correos válidos y pacientes nuevos visibles. La instalación nueva habilita la extensión de planificación sobre las mismas 36 tablas y 789 registros iniciales. Consulta la **[guía fácil actual](../GUIA_INTERFAZ_ACTUAL.md)**.
 
 ## Uso en Windows
 
@@ -10,7 +10,7 @@ Extrae toda la carpeta y abre **ABRIR_HOSPITAL.bat** desde la carpeta principal.
 
 La [guía rápida actual](../GUIA_INTERFAZ_ACTUAL.md) explica los controles y el [tutorial en texto](../tutorial_interfaz/TUTORIAL.md) conserva instalación y ejercicios. El [PDF ilustrado](../tutorial_interfaz/tutorial_interfaz_hospital.pdf) y sus imágenes muestran una versión anterior. Servidor, puerto, usuario y contraseña son los de tu servidor MySQL. La contraseña no se guarda al recordar la conexión.
 
-En la laptop donde se preparó la base local del proyecto, el servidor se inicia con `F:\Base de Datos\mysql_local\INICIAR_BASE_LOCAL.bat`, escucha en `127.0.0.1:3307` y sus datos privados están en `F:\Base de Datos\mysql_local\CONEXION_PRIVADA.txt`. Esos archivos pertenecen a esa laptop y no se distribuyen en GitHub. En las computadoras del equipo se utiliza el servidor y la contraseña elegidos por cada integrante; el puerto habitual es `3306`.
+En la computadora local preparada para esta aplicación se utiliza **127.0.0.1:3306** y la base **hospital_universitario**. El acceso directo local completa la conexión protegida de Windows. Cada integrante utiliza el servidor y las credenciales de su propia instalación; las cuentas de la aplicación y la cuenta MySQL son distintas.
 
 ## Primera conexión
 
@@ -31,13 +31,14 @@ Para revisar una copia anterior, entra a **Inicio → Completar datos del proyec
 
 ## Funciones
 
-- **Inicio:** resumen y accesos **Nuevo paciente**, **Nuevo médico**, **Agregar otro registro**, **Ver todas las citas**, **Consultas médicas** y **Administrar hospital**, además de las tareas anteriores. Mantiene respaldo completo, restauración en una base nueva y revisión de datos del proyecto.
-- **Administración:** directorio médico, alta completa de médico y catálogos. **Usuarios y roles** permite al superusuario registrar cuentas y gestionar estado, contraseña y roles de forma transaccional. El acceso y las acciones respetan la sesión de la aplicación y los permisos de MySQL.
-- **Registros:** filtrar las 36 tablas por área, buscar, abrir **Ver detalle**, agregar y editar donde corresponde. Pacientes comienza con una vista breve de expediente, nombre completo, nacimiento, teléfono y estado; **Todas las columnas** muestra los demás campos. **Ver expediente** reúne nueve secciones del paciente y **Cita para paciente** prepara su cita. **Limpiar** retira la búsqueda. Las cabeceras ordenan la página cargada; no ordenan todas las páginas del servidor.
-- **Agenda:** comienza con todas las fechas, pacientes y médicos. Permite filtrar por período, límites de fecha, listas de pacientes y médicos, estado o texto. **Ver todo** retira los filtros. Conserva expediente, detalle, alta de cita y exportación de página.
-- **Operaciones:** lista completa de acciones con categorías Citas, Hospitalización, Farmacia y Cobros, más búsqueda opcional de acciones. Al elegir una se abre su formulario. Las seis operaciones principales usan los procedimientos transaccionales de la base.
-- **Consultas:** **Consultas médicas** muestra todos los registros clínicos con filtros opcionales y **Informes del hospital** reúne ocho reportes con búsqueda y paginación.
-- **Guía:** ayuda con desplazamiento y botones **Guía actual (texto)**, **Tutorial PDF anterior**, **Tablas y relaciones PDF** y **Carpeta del proyecto**.
+- **Inicio:** elige un área y después una de sus tareas. Pacientes, Equipo médico, Hospitalización, Atención, Estudios y laboratorio, Enfermería, Farmacia, Cobros y Administración presentan pocas acciones con su explicación. Los botones deshabilitados indican el permiso que falta. Conserva resumen, respaldos y mantenimiento.
+- **Otros registros:** consulta por tipo de registro, con búsqueda, detalle, formularios y páginas. Es el acceso avanzado; las tareas habituales se abren desde Inicio. Pacientes muestra una vista breve, expediente y acceso a citas.
+- **Agenda:** todas las fechas y personas inicialmente, con filtros opcionales y **Ver todo**.
+- **Hospitalización:** **Pacientes internados**, **Próximas salidas** con calendario y lista por fechas, y **Camas y camillas**. El ingreso guiado deriva paciente y médico de una consulta; la previsión de salida no confirma el alta ni libera cama.
+- **Operaciones:** acciones por Citas, Hospitalización, Farmacia y Cobros. Confirmar el alta efectiva cierra la estancia y libera su cama.
+- **Consultas:** atenciones clínicas con filtros e Informes del hospital con búsqueda y páginas.
+- **Administración:** directorio, alta completa de médicos y catálogos. **Usuarios y roles** permite al superusuario registrar y gestionar cuentas.
+- **Guía:** texto actual, PDF anterior, documentos de relaciones y carpeta del proyecto.
 
 Los formularios muestran relaciones por nombre y campos **Sí/No**. **Elegir de lista** abre un selector donde puedes buscar parte del nombre o expediente y elegir la relación. El formulario de pacientes se divide en Identificación, Datos personales, Contacto y Registro; al guardar uno nuevo queda seleccionado y aparece primero. Se conserva el resto de pacientes. El correo debe tener formato como `nombre@dominio.com` o quedar vacío si es opcional. **Calendario** permite elegir fechas; la persona debe revisar la hora antes de guardar. Identificadores y campos calculados se protegen.
 
@@ -45,9 +46,17 @@ El expediente es una lectura de contactos, alergias, pólizas, citas, consultas,
 
 Si quieres una práctica aparte, crea otra base con un nombre nuevo. Cada computadora del equipo mantiene su propia copia; los cambios hechos en una no aparecen automáticamente en las otras.
 
-El historial tiene restricciones: pagos, movimientos y entregas se consultan desde Registros con **Ver detalle** y se agregan mediante Operaciones. Las consultas y notas existentes se conservan. Los conceptos de facturas se modifican mientras la factura está ABIERTA. No se ofrece eliminación de registros. Las tablas de acceso se consultan desde Registros y se administran mediante el formulario específico de Usuarios y roles.
+El historial tiene restricciones: pagos, movimientos y entregas se consultan desde Otros registros con **Ver detalle** y se agregan mediante Operaciones. Las consultas y notas existentes se conservan. Los conceptos de facturas se modifican mientras la factura está ABIERTA. No se ofrece eliminación de registros. Las tablas de acceso se consultan desde Otros registros y se administran mediante el formulario específico de Usuarios y roles.
 
 Si la cuenta MySQL tiene permisos de consulta, la aplicación permite abrir la base, buscar y leer sus registros, y deshabilita las acciones de escritura. Para registrar o modificar datos se necesita una cuenta MySQL con los permisos correspondientes.
+
+## Planificación de salidas
+
+La extensión añade únicamente **fecha_prevista_alta**, nullable, a hospitalizaciones. Su habilitación es explícita, idempotente y administrativa; abrir una base anterior no la modifica. La instalación nueva la habilita y la restauración reconoce respaldos anteriores y respaldos con la columna. [08_planificacion_altas.sql](../08_planificacion_altas.sql) documenta la extensión para responsables de la base.
+
+En **Hospitalización → Próximas salidas**, el calendario y la tabla permiten ver el conjunto sin revisar personas una a una. Los filtros incluyen Hoy, Próximos 7 días, Este mes, Sin fecha y Todos. El color se acompaña de texto; una previsión vencida indica que debe revisarse, sin dar de alta automáticamente. Las personas sin previsión se mantienen visibles en la lista.
+
+**Programar / cambiar salida** conserva la estancia abierta y la cama ocupada. Médico, recepción y superusuario pueden programar; médico y superusuario pueden confirmar el alta efectiva. Enfermería puede consultar y gestionar asignaciones de camas de acuerdo con sus permisos.
 
 ## Respaldos
 
@@ -55,7 +64,7 @@ Si la cuenta MySQL tiene permisos de consulta, la aplicación permite abrir la b
 
 **Restaurar respaldo en base nueva** pide el nombre de una base nueva en un diálogo; no hace falta cambiar el campo superior de conexión ni sobrescribir el original. Lee solo el formato JSON del proyecto. Crea el esquema, carga las filas con parámetros y restablece sus vistas, procedimientos y triggers. El destino debe ser inexistente; no ejecuta instrucciones SQL recibidas desde el JSON. Límite académico: 50 MB y 100 000 filas. Si se interrumpe una instalación o restauración, la base nueva puede quedar incompleta; el programa explica ese estado y no la borra automáticamente.
 
-Los botones de CSV guardan las **filas cargadas con todas sus columnas originales**, incluidas las ocultas en la pantalla y en el orden elegido: hasta 200 por página en Registros, Administración, Agenda, Consultas médicas e Informes del hospital, y 50 por sección del expediente. La vista breve de pacientes reúne el nombre en pantalla, pero el CSV conserva nombre y apellidos por separado. No exporta páginas pendientes ni sirve como respaldo completo. Los textos que podrían interpretarse como fórmulas de hoja de cálculo se exportan como texto.
+Los botones de CSV guardan las **filas cargadas con todas sus columnas originales**, incluidas las ocultas en la pantalla y en el orden elegido: hasta 200 por página en Otros registros, Administración, Agenda, Consultas médicas e Informes del hospital, y 50 por sección del expediente. La vista breve de pacientes reúne el nombre en pantalla, pero el CSV conserva nombre y apellidos por separado. No exporta páginas pendientes ni sirve como respaldo completo. Los textos que podrían interpretarse como fórmulas de hoja de cálculo se exportan como texto.
 
 ## Para quienes programan el proyecto
 
@@ -71,6 +80,10 @@ En otros sistemas, usa el ejecutable Python del entorno correspondiente. La inte
 | --- | --- |
 | `main.py` | Ventanas, formularios, acciones y exportación de CSV |
 | `patient_views.py` | Agenda y expediente de lectura del paciente |
+| `task_navigation.py` | Inicio por áreas y tareas, con explicación de permisos |
+| `hospitalization_views.py` | Internados, calendario de próximas salidas y camas |
+| `hospitalization_forms.py` | Ingreso guiado a partir de una consulta |
+| `discharge_planning.py` | Extensión de planificación, lecturas y previsión de altas |
 | `activity_views.py` | Listas de citas y consultas médicas con filtros opcionales |
 | `admin_views.py` | Directorio médico, alta guiada y selector de otros registros |
 | `doctor_registration.py` | Alta médica transaccional y lectura del directorio con nombres |
@@ -102,8 +115,8 @@ Se puede consultar y agregar información en los módulos del hospital. Algunas 
 Usa una instancia de pruebas con una cuenta que pueda crear y eliminar bases. Estos programas generan nombres UUID propios y no aceptan una base existente como objetivo de borrado. La contraseña se obtiene de `MYSQL_PWD`; no debe aparecer en los comandos ni en la evidencia.
 
 ```text
-.venv_app\Scripts\python.exe app_hospital/tests/integration_mysql.py --user root --port 3306
-.venv_app\Scripts\python.exe -m app_hospital.tests.gui_smoke --user root --port 3306
+.venv_app\Scripts\python.exe app_hospital/tests/integration_mysql.py --user root --port 33087
+.venv_app\Scripts\python.exe -m app_hospital.tests.gui_smoke --user root --port 33087
 .venv_app\Scripts\python.exe -m unittest app_hospital.tests.test_forms
 ```
 

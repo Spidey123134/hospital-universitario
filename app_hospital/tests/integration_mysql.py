@@ -24,6 +24,7 @@ from pathlib import Path
 import sys
 import traceback
 import uuid
+from unittest.mock import patch
 
 import pymysql
 
@@ -35,6 +36,13 @@ from app_hospital.db import HospitalService, ServiceError, Settings
 
 def utc():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+class _HospitalScenarioClock(datetime):
+    """El escenario de 2030 confirma su alta después de que ocurrió."""
+    @classmethod
+    def now(cls,tz=None):
+        return datetime(2030,6,4,12,0,tzinfo=tz)
 
 
 class IntegrationQA:
@@ -166,7 +174,7 @@ class IntegrationQA:
         self.check('Instalacion predeterminada mantiene 789 registros', installed['total_rows'], 789)
         self.check('Contactos personalizados conservan conteos por tabla', current.counts(), self.initial_counts)
         schema = current.validate_schema()
-        self.check('Validacion completa comprueba 205 columnas', schema['column_count'], 205)
+        self.check('Validacion completa comprueba 205 columnas originales y alta prevista', schema['column_count'], 206)
         self.check('Validacion completa comprueba 6 vistas, 6 procedimientos y 23 triggers',
                    (schema['view_count'], schema['procedure_count'], schema['trigger_count']), (6, 6, 23))
         self.check('Cuenta de pruebas puede comprobar reglas', schema['rules_verified'])
@@ -233,8 +241,9 @@ class IntegrationQA:
             self.check('Cuenta SELECT puede abrir el hospital sin privilegio TRIGGER',status['read_only'])
             self.check('Cuenta SELECT reconoce metadatos de reglas no visibles',status['rules_verified'],False)
             self.check('Cuenta SELECT puede consultar los pacientes',reader.browse('pacientes')['total'],30)
+            patient_before=self.sql('SELECT * FROM `'+name+'`.pacientes WHERE paciente_id=1')[0]
             self.reject('Cuenta SELECT no puede modificar pacientes',lambda:reader.update('pacientes',{'paciente_id':1},{'nombre':'No permitido'}))
-            self.check('Intento de cuenta SELECT conserva datos',current.browse('pacientes')['rows'][0]['nombre'],'Daniela')
+            self.check('Intento de cuenta SELECT conserva datos',self.sql('SELECT * FROM `'+name+'`.pacientes WHERE paciente_id=1')[0],patient_before)
         finally:
             if owned_account:
                 self.sql('DROP USER %s@%s',(account,account_host))
@@ -288,10 +297,11 @@ class IntegrationQA:
         self.flow('asignar_camilla', hospitalizacion_id=hosp_id, camilla_id=bed2, inicio='2030-06-01 11:00:00')
         self.check('Traslado cierra camilla anterior y conserva historial', self.value('SELECT COUNT(*) FROM @DB@.asignaciones_camilla WHERE hospitalizacion_id=%s', (hosp_id,)), 2)
         self.check('Solo queda una asignacion abierta tras traslado', self.value('SELECT COUNT(*) FROM @DB@.asignaciones_camilla WHERE hospitalizacion_id=%s AND fin IS NULL', (hosp_id,)), 1)
-        self.reject('Alta anterior a la estancia se rechaza', lambda: self.flow('alta_hospitalaria', hospitalizacion_id=hosp_id, fecha='2030-05-31 09:00:00', resumen='Prueba'))
-        self.flow('alta_hospitalaria', hospitalizacion_id=hosp_id, fecha='2030-06-02 09:00:00', resumen='Alta de prueba')
-        self.check('Alta libera todas las camillas de la estancia', self.value('SELECT COUNT(*) FROM @DB@.asignaciones_camilla WHERE hospitalizacion_id=%s AND fin IS NULL', (hosp_id,)), 0)
-        self.reject('Alta repetida se rechaza', lambda: self.flow('alta_hospitalaria', hospitalizacion_id=hosp_id, fecha='2030-06-02 10:00:00', resumen='Repetida'))
+        with patch('app_hospital.db.datetime',_HospitalScenarioClock):
+            self.reject('Alta anterior a la estancia se rechaza', lambda: self.flow('alta_hospitalaria', hospitalizacion_id=hosp_id, fecha='2030-05-31 09:00:00', resumen='Prueba'))
+            self.flow('alta_hospitalaria', hospitalizacion_id=hosp_id, fecha='2030-06-02 09:00:00', resumen='Alta de prueba')
+            self.check('Alta libera todas las camillas de la estancia', self.value('SELECT COUNT(*) FROM @DB@.asignaciones_camilla WHERE hospitalizacion_id=%s AND fin IS NULL', (hosp_id,)), 0)
+            self.reject('Alta repetida se rechaza', lambda: self.flow('alta_hospitalaria', hospitalizacion_id=hosp_id, fecha='2030-06-02 10:00:00', resumen='Repetida'))
         self.reject('Asignar camilla a estancia cerrada se rechaza', lambda: self.flow('asignar_camilla', hospitalizacion_id=hosp_id, camilla_id=bed1, inicio='2030-06-03 10:00:00'))
         self.flow('agendar_cita', paciente_id=self.patient_id, medico_id=1, inicio='2030-06-03 10:00:00', fin='2030-06-03 10:30:00', motivo='Cita para cancelar')
         cancel_id = self.value('SELECT cita_id FROM @DB@.citas WHERE paciente_id=%s AND inicio=%s', (self.patient_id,'2030-06-03 10:00:00'))

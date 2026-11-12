@@ -73,8 +73,8 @@ class NavigationTests(TestCase):
         return {'patient':dict(self.rows[0]),'sections':sections,'summary':{}}
 
     def test_navigation_includes_visible_administration_and_separates_clinical_reports(self):
-        self.assertEqual(len(self.app.tabs.tabs()),7)
-        self.assertEqual(set(self.app.pages),{'Inicio','Registros','Agenda','Operaciones','Consultas','Administración','Guía'})
+        self.assertEqual(len(self.app.tabs.tabs()),8)
+        self.assertEqual(set(self.app.pages),{'Inicio','Registros','Agenda','Hospitalización','Operaciones','Consultas','Administración','Guía'})
         self.assertEqual(len(self.app.consultation_tabs.tabs()),2)
 
     def test_connection_panel_can_fold_without_changing_settings(self):
@@ -202,7 +202,8 @@ class NavigationTests(TestCase):
 
     def test_home_opens_the_guided_doctor_form_without_creating_a_record(self):
         with patch('app_hospital.admin_views.show_doctor_form') as show:
-            button=next(button for button,_writes in self.app.home_actions if button.cget('text')=='Nuevo médico')
+            self.app.task_navigation.area_var.set('Equipo médico'); self.app.task_navigation.select_area()
+            button=self.app.task_navigation.buttons_by_id['new_doctor']
             button.invoke()
             show.assert_called_once_with(self.app)
         self.service.create_doctor.assert_not_called()
@@ -260,7 +261,8 @@ class NavigationTests(TestCase):
     def test_home_all_appointments_removes_filters_from_a_previous_visit(self):
         self.app.agenda_view.search_var.set('Paciente anterior')
         self.app.agenda_view.date_var.set('2026-10-10')
-        button=next(button for button,_writes in self.app.home_actions if button.cget('text')=='Ver todas las citas')
+        self.app.task_navigation.area_var.set('Atención'); self.app.task_navigation.select_area()
+        button=self.app.task_navigation.buttons_by_id['appointments']
         button.invoke()
         self.assertEqual(self.app.agenda_view.search_var.get(),'')
         self.assertEqual(self.app.agenda_view.date_var.get(),'')

@@ -1,8 +1,8 @@
 # Tutorial de la aplicación del hospital
 
-Para los controles actuales, empieza por la **[guía rápida del 7 de noviembre de 2026](../GUIA_INTERFAZ_ACTUAL.md)**. Esta carpeta conserva la instalación, los ejercicios y las ilustraciones de la versión anterior.
+Para los controles actuales, empieza por la **[guía rápida del 11 de noviembre de 2026](../GUIA_INTERFAZ_ACTUAL.md)**. Esta carpeta conserva la instalación, los ejercicios y las ilustraciones de la versión anterior.
 
-El texto se revisó el **7 de noviembre de 2026** para explicar inicio de sesión, configuración inicial del superusuario, cuentas y roles, siete pestañas, agenda completa y Consultas médicas. El PDF y sus capturas mantienen el aspecto de la versión anterior; no se regeneraron en esta actualización.
+El texto se revisó el **11 de noviembre de 2026** para explicar inicio de sesión, configuración inicial del superusuario, cuentas y roles, ocho pestañas, Inicio por tareas, Hospitalización, próximas salidas con calendario, camas, agenda completa y Consultas médicas. El PDF y sus capturas mantienen el aspecto de la versión anterior; no se regeneraron en esta actualización.
 
 - [Tutorial en PDF](tutorial_interfaz_hospital.pdf): ilustraciones de la versión anterior.
 - [Tutorial en texto](TUTORIAL.md).
@@ -17,11 +17,11 @@ Si la base del proyecto ya está instalada, primero prueba la conexión y despu�
 
 Para revisar una copia anterior, entra a **Inicio → Completar datos del proyecto**. La aplicación guarda un respaldo antes de actualizar los valores reconocidos y conserva los campos que el equipo ya editó. También informa los marcadores o valores distintos que requieren revisión manual, aunque no haya cambios automáticos pendientes. Las copias nuevas incluyen la revisión del 23 de octubre de 2026, que corrige notas repetidas, dosis vagas y descripciones sin contenido del registro.
 
-Cada integrante trabaja con su propio MySQL. El servidor local preparado en la laptop del proyecto usa el puerto **3307**; una instalación normal suele usar **3306**. El tutorial explica esta diferencia y cómo trasladar los datos mediante un respaldo completo.
+Cada integrante trabaja con su propio MySQL. La conexión local preparada actualmente usa **127.0.0.1:3306** y base **hospital_universitario**; otras computadoras utilizan su propia configuración. El tutorial explica cómo trasladar los datos mediante un respaldo completo.
 
 El tutorial de la carpeta `tutorial/` explica el uso técnico de MySQL Workbench. Se conserva como material para desarrolladores; para la demostración de la aplicación utiliza esta guía.
 
-Para comenzar, abre la base y pulsa **Inicio → Ver todas las citas** para ver la agenda completa. **Nuevo médico** abre el alta guiada y **Agregar otro registro** permite elegir otro formulario. **Ver pacientes → Ver expediente** reúne la historia de una persona. Después de abrir una base usa **Configurar conexión** si necesitas volver a sus campos.
+Para comenzar, abre la base, entra con tu cuenta y en **Inicio** elige un **Área** y una tarea. **Atención → Ver todas las citas** abre la agenda; **Equipo médico → Registrar médico** abre el formulario guiado y **Pacientes → Ver pacientes → Ver expediente** reúne una historia. **Hospitalización → Ver próximas salidas** muestra calendario y lista; programar una fecha conserva al paciente internado y confirmar el alta cierra su estancia. **Otros registros y catálogos** conserva los demás formularios.
 
 Los CSV incluyen las filas cargadas y todas sus columnas originales, aunque algunas estén ocultas. Para conservar o compartir las 36 tablas completas utiliza el respaldo `.hospital.json` de Inicio. GitHub comparte código y documentos; cada computadora sigue teniendo sus propios datos en MySQL.
 
