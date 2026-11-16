@@ -19,6 +19,7 @@ class LoginAndAccountViewsTests(TestCase):
         self.app.service.session = SimpleNamespace(user_id=99)
         self.app.service.user_account_options.return_value = {
             "personal": [(3, "Ana Soto | MEDICO")],
+            "emails": {3: "ana@example.test"},
             "roles": [(1, "ADMINISTRACION", "Administración completa"), (2, "MEDICO", "Atención médica")],
         }
         self.app.service.user_directory.return_value = {
@@ -61,12 +62,26 @@ class LoginAndAccountViewsTests(TestCase):
         self.assertEqual(window.person_var.get(), "Ana Soto | ADMINISTRACION")
         window.password_var.set("Frase de prueba inicial")
         window.confirmation_var.set("Frase de prueba inicial")
+        window.email_var.set(" responsable@example.test ")
         window.submit()
         values = self.app.service.bootstrap_superuser.call_args.args[0]
         self.assertEqual(values["personal_id"], 3)
         self.assertEqual(values["username"], "superadmin")
+        self.assertEqual(values["email"], "responsable@example.test")
         self.assertEqual(window.password_var.get(), "")
         self.assertEqual(window.confirmation_var.get(), "")
+
+    def test_bootstrap_rejects_missing_or_malformed_email_before_saving(self):
+        self.app.service.bootstrap_options.return_value = [(3, "Ana Soto | ADMINISTRACION")]
+        window = show_login(self.app, self.app.service, Mock(), bootstrap=True)
+        window.password_var.set("Frase de prueba inicial")
+        window.confirmation_var.set("Frase de prueba inicial")
+        for invalid in ("", "correo.sin.arroba", "nombre@", "nombre@dominio"):
+            with self.subTest(email=invalid):
+                window.email_var.set(invalid)
+                window.submit()
+                self.app.service.bootstrap_superuser.assert_not_called()
+                self.assertIn("correo", window.message_var.get().lower())
 
     def test_login_explains_the_wait_after_too_many_attempts(self):
         self.app.service.login.side_effect = ServiceError("Demasiados intentos. Espera un minuto antes de volver a iniciar sesión.")
@@ -100,6 +115,7 @@ class LoginAndAccountViewsTests(TestCase):
         form = self.app.active_form
         form.username_var.set("cuenta.qa")
         form.personal_var.set(next(iter(form.staff_map)))
+        form.email_var.set("ana@example.test")
         form.password_var.set("Frase ficticia de prueba")
         form.confirmation_var.set("Frase ficticia de prueba")
         form.role_vars[2].set(True)
@@ -117,14 +133,14 @@ class LoginAndAccountViewsTests(TestCase):
         self.assertEqual(form.confirmation_var.get(), "")
 
     def test_editing_without_password_preserves_it_and_updates_roles(self):
-        row = {"usuario_id": 7, "nombre_usuario": "cuenta.qa", "nombre_personal": "Ana Soto", "rol_ids": "2", "activo": 1}
+        row = {"usuario_id": 7, "nombre_usuario": "cuenta.qa", "nombre_personal": "Ana Soto", "email": "ana@example.test", "rol_ids": "2", "activo": 1}
         show_user_form(self.app, row)
         self.app.active_form.save()
-        self.app.service.update_user_account.assert_called_once_with(7, [2], 1, password=None)
+        self.app.service.update_user_account.assert_called_once_with(7, [2], 1, password=None, email="ana@example.test")
 
     def test_own_password_change_requests_reauthentication_before_reload(self):
         self.app.reauthenticate_user = Mock()
-        row = {"usuario_id": 99, "nombre_usuario": "superadmin", "nombre_personal": "Ana Soto", "rol_ids": "1", "activo": 1}
+        row = {"usuario_id": 99, "nombre_usuario": "superadmin", "nombre_personal": "Ana Soto", "email": "ana@example.test", "rol_ids": "1", "activo": 1}
         show_user_form(self.app, row)
         form = self.app.active_form
         form.password_var.set("Una nueva frase de prueba")

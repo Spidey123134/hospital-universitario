@@ -529,11 +529,13 @@ class UserAccountsView(ttk.Frame):
             except (ServiceError, ValueError):
                 return
             self.grid.fill(result["columns"], result["rows"])
-            visible = ("nombre_usuario", "nombre_personal", "puesto", "roles", "activo")
+            visible = ("nombre_usuario", "nombre_personal", "email", "roles", "activo")
             self.grid.tree.configure(displaycolumns=tuple(name for name in visible if name in self.grid.columns))
-            for name, width in (("nombre_usuario", 160), ("nombre_personal", 250), ("puesto", 150), ("roles", 270), ("activo", 90)):
+            for name, width in (("nombre_usuario", 150), ("nombre_personal", 220), ("email", 230), ("roles", 240), ("activo", 90)):
                 if name in self.grid.columns:
                     self.grid.tree.column(name, width=width, stretch=name == "nombre_personal")
+            if "email" in self.grid.columns:
+                self.grid.tree.heading("email", text="Correo electrónico")
             for index, row in enumerate(self.grid.rows):
                 values = [("Activo" if row.get(name) else "Inactivo") if name == "activo"
                           else str(row.get(name, "")).replace("ADMINISTRACION", "Superusuario") if name == "roles"
@@ -561,6 +563,7 @@ def show_user_form(app, row=None):
     service = _user_service(app)
     if service is None:
         return
+    settings = service.settings
     previous = getattr(app, "active_form_window", None)
     if previous is not None and previous.winfo_exists():
         previous.lift()
@@ -568,10 +571,11 @@ def show_user_form(app, row=None):
         return previous
 
     def ready(options):
-        if _user_service(app, report_error=False) is not service:
+        if _user_service(app, report_error=False) is not service or service.settings != settings:
             return
         from .main import ScrollFrame
         from .user_accounts import validate_username, _validate_password
+        from .validators import validate_email
         window = tk.Toplevel(app)
         window.title("Gestionar cuenta" if row else "Nuevo usuario")
         window.geometry("820x720")
@@ -587,27 +591,39 @@ def show_user_form(app, row=None):
         form.columnconfigure(1, weight=1)
         username = tk.StringVar(value=row["nombre_usuario"] if row else "")
         password, confirmation = tk.StringVar(), tk.StringVar()
+        email = tk.StringVar(value=(row.get("email") or "") if row else "")
         personal = tk.StringVar(value=row.get("nombre_personal", "") if row else "")
         active = tk.BooleanVar(value=bool(row.get("activo", 1)) if row else True)
         staff_map = {str(label): personal_id for personal_id, label in options["personal"]}
+        emails = options.get("emails", {})
         ttk.Label(form, text="Persona del hospital *").grid(row=0, column=0, sticky="w", padx=(0, 16), pady=8)
         if row:
             ttk.Entry(form, textvariable=personal, state="readonly").grid(row=0, column=1, sticky="ew", pady=8)
         else:
-            ttk.Combobox(form, textvariable=personal, values=list(staff_map), state="readonly").grid(row=0, column=1, sticky="ew", pady=8)
+            staff_picker = ttk.Combobox(form, textvariable=personal, values=list(staff_map), state="readonly")
+            staff_picker.grid(row=0, column=1, sticky="ew", pady=8)
+            def selected_person(_event=None):
+                email.set(emails.get(staff_map.get(personal.get())) or "")
+            staff_picker.bind("<<ComboboxSelected>>", selected_person)
             ttk.Label(form, text="Se muestran personas activas que todavía no tienen una cuenta. Registra primero a la persona desde Personal si hace falta.", wraplength=620).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
         ttk.Label(form, text="Nombre de usuario *").grid(row=2, column=0, sticky="w", padx=(0, 16), pady=8)
         ttk.Entry(form, textvariable=username, state="readonly" if row else "normal").grid(row=2, column=1, sticky="ew", pady=8)
-        ttk.Label(form, text="Nueva contraseña" if row else "Contraseña *").grid(row=3, column=0, sticky="w", padx=(0, 16), pady=8)
-        ttk.Entry(form, textvariable=password, show="*").grid(row=3, column=1, sticky="ew", pady=8)
-        ttk.Label(form, text="Confirmar contraseña").grid(row=4, column=0, sticky="w", padx=(0, 16), pady=8)
-        ttk.Entry(form, textvariable=confirmation, show="*").grid(row=4, column=1, sticky="ew", pady=8)
-        ttk.Label(form, text="Entre 8 y 128 caracteres." + (" Deja ambos campos vacíos para conservarla." if row else ""), wraplength=620).grid(row=5, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        ttk.Checkbutton(form, text="Cuenta activa", variable=active).grid(row=6, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        ttk.Label(form, text="Roles de la cuenta *", font=("Segoe UI", 11, "bold")).grid(row=7, column=0, columnspan=2, sticky="w")
+        ttk.Label(form, text="Correo electrónico *").grid(row=3, column=0, sticky="w", padx=(0, 16), pady=8)
+        email_box = ttk.Frame(form); email_box.grid(row=3, column=1, sticky="ew", pady=8)
+        email_box.columnconfigure(0, weight=1)
+        email_entry = ttk.Entry(email_box, textvariable=email)
+        email_entry.grid(row=0, column=0, sticky="ew")
+        ttk.Label(email_box, text="Ejemplo: nombre@dominio.com", font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=(3, 0))
+        ttk.Label(form, text="Nueva contraseña" if row else "Contraseña *").grid(row=4, column=0, sticky="w", padx=(0, 16), pady=8)
+        ttk.Entry(form, textvariable=password, show="*").grid(row=4, column=1, sticky="ew", pady=8)
+        ttk.Label(form, text="Confirmar contraseña").grid(row=5, column=0, sticky="w", padx=(0, 16), pady=8)
+        ttk.Entry(form, textvariable=confirmation, show="*").grid(row=5, column=1, sticky="ew", pady=8)
+        ttk.Label(form, text="Entre 8 y 128 caracteres." + (" Deja ambos campos vacíos para conservarla." if row else ""), wraplength=620).grid(row=6, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        ttk.Checkbutton(form, text="Cuenta activa", variable=active).grid(row=7, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        ttk.Label(form, text="Roles de la cuenta *", font=("Segoe UI", 11, "bold")).grid(row=8, column=0, columnspan=2, sticky="w")
         assigned = {int(value) for value in row.get("rol_ids", "").split(",") if value} if row else set()
         role_vars = {}
-        for index, (role_id, name, description) in enumerate(options["roles"], start=8):
+        for index, (role_id, name, description) in enumerate(options["roles"], start=9):
             variable = tk.BooleanVar(value=role_id in assigned)
             role_vars[role_id] = variable
             label = "Superusuario (ADMINISTRACION)" if name == "ADMINISTRACION" else name.replace("_", " ").capitalize()
@@ -632,8 +648,14 @@ def show_user_form(app, row=None):
         def save():
             if _user_service(app) is not service:
                 return
+            if service.settings != settings:
+                return app._error("La conexión cambió. Abre de nuevo el formulario de la cuenta.")
             try:
                 name = validate_username(username.get())
+                selected_email = validate_email(email.get())
+                if selected_email is None:
+                    email_entry.focus_set()
+                    raise ValueError("Escribe un correo electrónico, por ejemplo nombre@dominio.com.")
                 selected_roles = [role_id for role_id, variable in role_vars.items() if variable.get()]
                 if not selected_roles:
                     raise ValueError("Selecciona al menos un rol para la cuenta.")
@@ -652,11 +674,11 @@ def show_user_form(app, row=None):
             own_changed = bool(row and row["usuario_id"] == current_id and (secret is not None or set(selected_roles) != assigned))
             selected_active = int(active.get())
             values = {"personal_id": staff_map.get(personal.get()), "nombre_usuario": name,
-                      "password": secret, "roles": selected_roles, "activo": selected_active}
+                      "password": secret, "roles": selected_roles, "activo": selected_active, "email": selected_email}
             clear_passwords()
 
             def task():
-                return (service.update_user_account(row["usuario_id"], selected_roles, selected_active, password=secret)
+                return (service.update_user_account(row["usuario_id"], selected_roles, selected_active, password=secret, email=selected_email)
                         if row else service.create_user_account(values))
 
             def saved(_result):
@@ -682,6 +704,8 @@ def show_user_form(app, row=None):
         ttk.Button(buttons, text="Cancelar", command=close_form).pack(side="right", padx=(8, 0))
         ttk.Button(buttons, text="Guardar cuenta", command=save, style="Accent.TButton").pack(side="right")
         form.username_var, form.password_var, form.confirmation_var = username, password, confirmation
+        form.email_var, form.email_entry = email, email_entry
+        if not row: form.personal_picker = staff_picker
         form.personal_var, form.active_var, form.role_vars = personal, active, role_vars
         form.staff_map, form.save, form.close = staff_map, save, close_form
         return window

@@ -6,13 +6,16 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 
 from .db import ServiceError
 from .read_models import _identifier, _pagination
+from .validators import validate_email
 
 
 PASSWORD_ITERATIONS = 600_000
-USER_COLUMNS = ("usuario_id", "nombre_usuario", "nombre_personal", "puesto", "roles", "activo")
+USER_COLUMNS = ("usuario_id", "nombre_usuario", "nombre_personal", "email", "puesto", "roles", "activo")
+_EMAIL_UNSET = object()
 _ADMINISTRATORS_FOR_UPDATE = (
     "SELECT u.usuario_id,u.personal_id,u.activo,u.password_hash,p.activo AS personal_activo "
     "FROM usuarios u JOIN personal p ON p.personal_id=u.personal_id "
@@ -100,9 +103,21 @@ def _validated_roles(cursor, role_ids):
     return {row["nombre"] for row in rows}
 
 
+def _account_email(value):
+    try:
+        clean = validate_email(value)
+    except ValueError as error:
+        raise ServiceError(str(error)) from None
+    if not clean:
+        raise ServiceError("Escribe el correo electrónico de la persona, por ejemplo nombre@dominio.com.")
+    if len(clean) > 150:
+        raise ServiceError("El correo electrónico permite hasta 150 caracteres.")
+    return clean
+
+
 def create_user_account(service, values):
     service._require_permission("users")
-    if not isinstance(values, dict) or set(values) - {"personal_id", "nombre_usuario", "username", "password", "roles", "activo"}:
+    if not isinstance(values, dict) or set(values) - {"personal_id", "nombre_usuario", "username", "password", "roles", "activo", "email"}:
         raise ServiceError("Complete los datos de la cuenta en el formulario.")
     if "nombre_usuario" in values and "username" in values:
         raise ServiceError("Escribe un solo nombre de usuario.")
@@ -111,32 +126,40 @@ def create_user_account(service, values):
     personal_id = _identifier(values.get("personal_id"), "empleado")
     roles = _roles(values.get("roles"))
     active = _active(values.get("activo", 1))
+    email = _account_email(values["email"]) if "email" in values else _EMAIL_UNSET
     password_hash = hash_password(values.get("password"))
     with service._connection(transaction=True) as connection, connection.cursor() as cursor:
-        cursor.execute("SELECT personal_id FROM personal WHERE personal_id=%s AND activo=1 FOR UPDATE", (personal_id,))
-        if cursor.fetchone() is None:
+        cursor.execute("SELECT personal_id,email FROM personal WHERE personal_id=%s AND activo=1 FOR UPDATE", (personal_id,))
+        person = cursor.fetchone()
+        if person is None:
             raise ServiceError("Selecciona una persona activa del hospital.")
+        if email is _EMAIL_UNSET:
+            email = _account_email(person.get("email"))
         _validated_roles(cursor, roles)
         cursor.execute("INSERT INTO usuarios (personal_id,nombre_usuario,password_hash,activo) VALUES (%s,%s,%s,%s)",
                        (personal_id, username, password_hash, active))
         user_id = cursor.lastrowid
         for role_id in roles:
             cursor.execute("INSERT INTO usuario_roles (usuario_id,rol_id) VALUES (%s,%s)", (user_id, role_id))
+        if email != person.get("email"):
+            cursor.execute("UPDATE personal SET email=%s WHERE personal_id=%s", (email, personal_id))
     return {"usuario_id": user_id, "affected": 1, "roles_asignados": len(roles)}
 
 
-def update_user_account(service, user_id, roles, active, password=None):
+def update_user_account(service, user_id, roles, active, password=None, *, email=_EMAIL_UNSET):
     service._require_permission("users")
     user_id, role_ids, active = _identifier(user_id, "usuario"), _roles(roles), _active(active)
     if service.session is not None and service.session.user_id == user_id and not active:
         raise ServiceError("Tu cuenta actual debe permanecer activa. Inicia sesión con otro superusuario para desactivarla.")
     password_hash = hash_password(password) if password is not None else None
+    if email is not _EMAIL_UNSET:
+        email = _account_email(email)
     with service._connection(transaction=True) as connection, connection.cursor() as cursor:
         # Bloquear todas las cuentas administrativas serializa cambios que
         # podrían retirar simultáneamente a los últimos superusuarios.
         cursor.execute(_ADMINISTRATORS_FOR_UPDATE)
         administrators = list(cursor.fetchall())
-        cursor.execute("SELECT u.usuario_id,p.activo AS personal_activo FROM usuarios u "
+        cursor.execute("SELECT u.usuario_id,u.personal_id,p.activo AS personal_activo FROM usuarios u "
                        "JOIN personal p ON p.personal_id=u.personal_id WHERE u.usuario_id=%s FOR UPDATE", (user_id,))
         target = cursor.fetchone()
         if target is None:
@@ -155,7 +178,54 @@ def update_user_account(service, user_id, roles, active, password=None):
         cursor.execute("DELETE FROM usuario_roles WHERE usuario_id=%s", (user_id,))
         for role_id in role_ids:
             cursor.execute("INSERT INTO usuario_roles (usuario_id,rol_id) VALUES (%s,%s)", (user_id, role_id))
+        if email is not _EMAIL_UNSET:
+            cursor.execute("UPDATE personal SET email=%s WHERE personal_id=%s", (email, target["personal_id"]))
     return {"usuario_id": user_id, "affected": 1, "roles_asignados": len(role_ids)}
+
+
+def change_own_password(service, current_password, new_password):
+    """Cambia únicamente la cuenta autenticada y exige volver a entrar."""
+    from .authentication import Session, _ACCOUNT_QUERY, _session_from_rows
+    new_password = _validate_password(new_password)
+    with service._auth_lock:
+        current = service.session
+        if not isinstance(current, Session):
+            raise ServiceError("Inicia sesión para cambiar tu contraseña.")
+        attempts = getattr(service, "_password_change_attempts", None)
+        if attempts is None:
+            attempts = {}; service._password_change_attempts = attempts
+        failures, until = attempts.get(current.user_id, (0, 0.0))
+        if time.monotonic() < until:
+            raise ServiceError("Demasiados intentos. Espera un minuto antes de volver a cambiar la contraseña.")
+        if until:
+            failures = 0
+        service._require_permission("read")
+        current = service.session
+        if current is None:
+            raise ServiceError("Inicia sesión para cambiar tu contraseña.")
+        with service._connection(transaction=True) as connection, connection.cursor() as cursor:
+            cursor.execute(_ACCOUNT_QUERY + "WHERE u.usuario_id=%s FOR UPDATE", (current.user_id,))
+            rows = list(cursor.fetchall())
+            renewed = _session_from_rows(rows)
+            if (renewed is None or renewed.personal_id != current.personal_id or renewed.roles != current.roles
+                    or not hmac.compare_digest(renewed.fingerprint, current.fingerprint)):
+                service.session = None
+                raise ServiceError("Tu sesión cambió. Vuelve a iniciar sesión antes de cambiar la contraseña.")
+            if not verify_password(current_password, rows[0]["password_hash"]):
+                failures += 1
+                attempts[current.user_id] = (failures, time.monotonic() + 60 if failures >= 5 else 0.0)
+                raise ServiceError("La contraseña actual no es correcta.")
+            if hmac.compare_digest(current_password.encode('utf-8'), new_password.encode('utf-8')):
+                raise ServiceError("Elige una contraseña nueva diferente de la actual.")
+            encoded = hash_password(new_password)
+            cursor.execute("UPDATE usuarios SET password_hash=%s WHERE usuario_id=%s AND password_hash=%s",
+                           (encoded, current.user_id, rows[0]["password_hash"]))
+            if cursor.rowcount != 1:
+                service.session = None
+                raise ServiceError("Tu sesión cambió. Vuelve a iniciar sesión antes de cambiar la contraseña.")
+        attempts.pop(current.user_id, None)
+        service.session = None
+    return {"changed": True, "reauthenticate": True}
 
 
 def guard_personnel_deactivation(service, cursor, personal_id):
@@ -189,12 +259,14 @@ def user_account_options(service, search=""):
         source += " AND LOCATE(%s,CONCAT_WS(' ',p.numero_empleado,p.nombre,p.apellido_paterno,p.apellido_materno,p.puesto,d.nombre))>0"
         params.append(search.strip())
     with service._connection() as connection, connection.cursor() as cursor:
-        cursor.execute("SELECT p.personal_id,CONCAT_WS(' | ',CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno),"
+        cursor.execute("SELECT p.personal_id,p.email,CONCAT_WS(' | ',CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno),"
                        "p.numero_empleado,p.puesto,d.nombre) AS label " + source + " ORDER BY p.nombre,p.apellido_paterno LIMIT 1000", tuple(params))
-        staff = [(row["personal_id"], row["label"]) for row in cursor.fetchall()]
+        people = list(cursor.fetchall())
+        staff = [(row["personal_id"], row["label"]) for row in people]
+        emails = {row["personal_id"]: row.get("email") for row in people}
         cursor.execute("SELECT rol_id,nombre,descripcion FROM roles ORDER BY nombre")
         roles = [(row["rol_id"], row["nombre"], row["descripcion"]) for row in cursor.fetchall()]
-    return {"personal": staff, "roles": roles}
+    return {"personal": staff, "roles": roles, "emails": emails}
 
 
 def user_directory(service, search="", active=None, limit=200, offset=0):
@@ -213,7 +285,7 @@ def user_directory(service, search="", active=None, limit=200, offset=0):
         clauses.append("u.activo=%s")
         params.append(active)
     if search.strip():
-        clauses.append("LOCATE(%s,CONCAT_WS(' ',u.nombre_usuario,p.nombre,p.apellido_paterno,p.apellido_materno,p.numero_empleado,p.puesto,r.roles))>0")
+        clauses.append("LOCATE(%s,CONCAT_WS(' ',u.nombre_usuario,p.nombre,p.apellido_paterno,p.apellido_materno,p.numero_empleado,p.email,p.puesto,r.roles))>0")
         params.append(search.strip())
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with service._connection() as connection, connection.cursor() as cursor:
@@ -223,7 +295,7 @@ def user_directory(service, search="", active=None, limit=200, offset=0):
             total = cursor.fetchone()["total"]
             cursor.execute("SELECT u.usuario_id,u.personal_id,u.nombre_usuario,"
                            "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS nombre_personal,"
-                           "p.puesto,u.activo,COALESCE(r.roles,'') AS roles,COALESCE(r.rol_ids,'') AS rol_ids "
+                           "p.email,p.puesto,u.activo,COALESCE(r.roles,'') AS roles,COALESCE(r.rol_ids,'') AS rol_ids "
                            + source + where + " ORDER BY u.nombre_usuario,u.usuario_id LIMIT %s OFFSET %s", tuple(params) + (limit, offset))
             rows = list(cursor.fetchall())
         finally:

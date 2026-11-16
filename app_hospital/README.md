@@ -107,6 +107,9 @@ En otros sistemas, usa el ejecutable Python del entorno correspondiente. La inte
 | `tests/test_doctor_registration.py` | Alta médica atómica, rollback y directorio parametrizado sin servidor |
 | `tests/test_user_accounts.py` | Hashes, cuentas, último superusuario y desactivación de personal |
 | `tests/test_login_views.py` | Sesión, configuración inicial y gestión de cuentas con servicio simulado |
+| `account_views.py` | Cambio de contraseña propia con comprobación de la contraseña actual y nuevo inicio de sesión |
+| `tests/test_account_security.py` | Correo obligatorio, transacciones y cambio propio con sesión vigente |
+| `tests/test_account_views.py` | Registro con correo y cambio de contraseña con controles visibles y secretos ocultos |
 
 Se puede consultar y agregar información en los módulos del hospital. Algunas relaciones dependen de más de un campo: una consulta vinculada a una cita debe usar el mismo paciente y médico; un lote debe coincidir con el medicamento de la receta. Las listas ayudan a elegir y la base valida esas relaciones al guardar. No se afirma que la aplicación cubra todos los procesos de un hospital real.
 

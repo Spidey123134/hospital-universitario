@@ -1,9 +1,9 @@
 {
-  "fecha_utc": "2026-11-12T01:35:28.849280+00:00",
+  "fecha_utc": "2026-11-16T02:40:11.883001+00:00",
   "estado": "APROBADO",
   "resumen": {
-    "total": 128,
-    "correctas": 128,
+    "total": 134,
+    "correctas": 134,
     "fallidas": 0
   },
   "pruebas": [
@@ -548,7 +548,12 @@
       "detalle": ""
     },
     {
-      "nombre": "Usuarios guarda una cuenta de recepción y su rol sin mostrar contraseñas",
+      "nombre": "Nuevo usuario rechaza correos vacíos o sin formato antes de guardar",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Usuarios guarda cuenta, correo y rol de recepción sin mostrar contraseñas",
       "correcta": true,
       "detalle": ""
     },
@@ -633,6 +638,31 @@
       "detalle": ""
     },
     {
+      "nombre": "Mi contraseña queda visible en tamaño mínimo para recepción",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "El cambio de contraseña oculta sus campos y conserva los botones visibles",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Una contraseña actual incorrecta conserva la cuenta y explica la corrección",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "Guardar mi contraseña limpia los datos y pide volver a entrar",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
+      "nombre": "La recepción vuelve a entrar con su nueva contraseña y conserva los pacientes",
+      "correcta": true,
+      "detalle": ""
+    },
+    {
       "nombre": "El superusuario puede volver a entrar tras la sesión de recepción",
       "correcta": true,
       "detalle": ""
@@ -640,7 +670,7 @@
     {
       "nombre": "Solo se elimina la base UUID propia",
       "correcta": true,
-      "detalle": "hospital_prueba_f1796620b65b4ac6b5908fb0c4e629a1"
+      "detalle": "hospital_prueba_4295f5bcd9a9403a9b3cb2a1c74b2848"
     },
     {
       "nombre": "La base hospital_universitario no cambia en la instancia aislada",
@@ -649,19 +679,20 @@
     }
   ],
   "huellas_sha256": {
-    "app_hospital/main.py": "73ebbf51ce7e1b37be55c94c26180f5accdc961ff872d853951a2300ea736c20",
+    "app_hospital/main.py": "4930798350211b3a651f1297268c2dca7cd806f67dd3482468b844854baca007",
+    "app_hospital/account_views.py": "9750ae50fdb0101d3261883dc852f6baf6e22437b3edbed97bb53f7c4135574f",
     "app_hospital/data_cleanup.py": "09eb095c501e82de9a55828698a0a5da63618f1ee473f433ab373c4dce25aaf5",
     "app_hospital/ui_widgets.py": "0a9d9c152476ef34e74b5dcf99ece46d1de2e638bae33eb018b7645fa84d46ea",
     "app_hospital/catalog.py": "3aefb816b2f71e024662678caaf2483a316d5d7951a8a9970eddacf9e19ce31e",
     "app_hospital/patient_views.py": "0fe76df60d9eec8de966b1c9e5247b13697d1a407b3d40978d5374534c1910b0",
     "app_hospital/activity_views.py": "f1492f3c3b73bcf83a7151a3abb8bc38134baf9fcb4cdf967ec0a4d837d06086",
-    "app_hospital/admin_views.py": "3b13dd12672657d5883b1b353285ad35a5b7bb0179db474e68967d8b13f696f9",
+    "app_hospital/admin_views.py": "3991f83827fe8bbfa2d47badae0ee25e53b2d79d7fb21a0f0397854ee910b227",
     "app_hospital/doctor_registration.py": "de51b4fc57085dbc2c37c733c91572092ce0dd844b25dce7fca6484753e6c502",
     "app_hospital/read_models.py": "045a810f92dcbff1ea07a18e518b523928427740c0805bc243b158d85b01308b",
-    "app_hospital/db.py": "06a32ca5a01379f6e868e114f87af123672d79a68316373f9e25be4d2029f5f1",
-    "app_hospital/authentication.py": "727d28a9d9508e1143eedc6cdcfa54cfb0b6af5de53acac58749c118d90dbb46",
-    "app_hospital/login_views.py": "6b918d9d6ef9e876ccfe706e918ed4d493fe5b5a64838c7975654cdc54f6b0aa",
-    "app_hospital/user_accounts.py": "e8607b5a168acb3b19b18b0eccb3c47ef248a273f24493753a606a05ebd5faa0",
+    "app_hospital/db.py": "a9b33ae61a267f5c5623588fc3ccd9ea741ce16401e6e9633317c2a1d073b07b",
+    "app_hospital/authentication.py": "66314155c37ce124cfde3bb2518fe8a3a61f16710c92507f63c82b8a9d174834",
+    "app_hospital/login_views.py": "27c6403f5524367e887e83a4a90f288d1aabfde018f60e8b35916348332bb078",
+    "app_hospital/user_accounts.py": "ecb9e05ada1f65d15a15b61f53bd5aba430535c00744f7c141f2a926ad222806",
     "app_hospital/reference_picker.py": "9f4e3890c5e271e7b7cbed58a141c9850c73b26018ccb1f01391d2c28317b123",
     "app_hospital/validators.py": "c7ebafc59c26fc93575822b44a29b3e275cb29ed8070cf240da43b9e40b5c3f1",
     "app_hospital/discharge_planning.py": "f87c0041817bb14733d40f2d60c02d2d5e25db4f5140825e877978b76236e891",
@@ -670,7 +701,7 @@
     "app_hospital/task_navigation.py": "82f02745a1d87c21c9e3cb8e4535362db427ddae64bd9fa6444809d840879bc0",
     "08_planificacion_altas.sql": "9414d1e7dc1adea4b5e40e888dd59c782ba0bcd63ad2f50e477e85a43488f6e9",
     "app_hospital/tests/audit_data.py": "bf65e528942a21a576924813c991d1b7567c446db92003c237e4d624b5e91b5e",
-    "app_hospital/tests/gui_smoke.py": "09fdea7606f469888e017e0f268d09ad9a7448c7d4b0c9f754d6a0557574fe27",
+    "app_hospital/tests/gui_smoke.py": "8c21c3a21ca36081e9110cd0c1e5f35ae45e46aa87de959a78fe73106450ce69",
     "datos/valores_completos.json": "3573c94e0deffd1b785035841141e21d3c8417b67e19751326b9acea9382d8e8",
     "03_datos_demo.sql": "bfab6a283ae6da6d8ff19130e9b482c42f761b52811900d563b4017ad8a2ac20",
     "05_datos_demo_ampliados.sql": "5dd37755cfcea00fa93c3a7917a08d62205f34b9c6a5bb16358beddd6f674b4b",

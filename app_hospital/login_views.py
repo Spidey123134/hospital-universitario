@@ -6,13 +6,14 @@ from tkinter import ttk
 
 from .user_accounts import validate_username, _validate_password
 from .db import ServiceError
+from .validators import validate_email
 
 
 def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     window = tk.Toplevel(app)
     window.title("Crear superusuario" if bootstrap else "Entrar al hospital")
-    window.geometry("600x560" if bootstrap else "540x420")
-    window.minsize(540 if bootstrap else 500, 510 if bootstrap else 390)
+    window.geometry("640x640" if bootstrap else "540x420")
+    window.minsize(600 if bootstrap else 500, 600 if bootstrap else 390)
     window.transient(app)
     window.grab_set()
     frame = ttk.Frame(window, padding=24)
@@ -27,6 +28,7 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     password = tk.StringVar()
     confirmation = tk.StringVar()
     person = tk.StringVar()
+    email = tk.StringVar()
     message = tk.StringVar()
     people = {}
     row = 2
@@ -36,6 +38,11 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
         ttk.Label(frame, text="Persona responsable").grid(row=row, column=0, sticky="w", padx=(0, 12), pady=6)
         person_picker = ttk.Combobox(frame, textvariable=person, state="disabled", width=35)
         person_picker.grid(row=row, column=1, sticky="ew", pady=6)
+        row += 1
+        ttk.Label(frame, text="Correo electrónico *").grid(row=row, column=0, sticky="w", padx=(0, 12), pady=6)
+        email_entry = ttk.Entry(frame, textvariable=email)
+        email_entry.grid(row=row, column=1, sticky="ew", pady=6)
+        controls.append(email_entry)
         row += 1
     ttk.Label(frame, text="Usuario").grid(row=row, column=0, sticky="w", padx=(0, 12), pady=6)
     user_entry = ttk.Entry(frame, textvariable=username)
@@ -90,6 +97,9 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
                 raise ValueError("Las contraseñas no coinciden.")
             if bootstrap and person.get() not in people:
                 raise ValueError("Selecciona la persona responsable.")
+            clean_email = validate_email(email.get()) if bootstrap else None
+            if bootstrap and not clean_email:
+                raise ValueError("Escribe el correo electrónico de la persona responsable, por ejemplo nombre@dominio.com.")
         except (ValueError, ServiceError) as error:
             message.set(str(error))
             return
@@ -100,7 +110,7 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
 
         def task():
             try:
-                session = (service.bootstrap_superuser({"personal_id": selected_person, "username": name, "password": secret})
+                session = (service.bootstrap_superuser({"personal_id": selected_person, "username": name, "password": secret, "email": clean_email})
                            if bootstrap else service.login(name, secret))
                 return True, session
             except ServiceError as error:
@@ -157,5 +167,6 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     user_entry.focus_set()
     window.username_var, window.password_var, window.confirmation_var = username, password, confirmation
     window.person_var, window.person_picker, window.message_var = person, person_picker, message
+    window.email_var = email
     window.submit, window.cancel = submit, close
     return window

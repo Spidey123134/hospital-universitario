@@ -382,6 +382,10 @@ class HospitalApp(tk.Tk):
         self.progress=ttk.Progressbar(self.statusline,mode='indeterminate',length=90); self.progress.pack(side='right',padx=(10,0))
         self.session_button=ttk.Button(self.statusline,text='Iniciar sesión',command=self.toggle_session)
         self.session_button.pack(side='right',padx=(8,0))
+        self.password_button=ttk.Button(self.statusline,text='Mi contraseña',command=self.change_password)
+        self.password_button.pack(side='right',padx=(8,0))
+        self.status_label.pack_forget(); self.status_label.pack(side='left',fill='x',expand=True)
+        self.status_label.bind('<Configure>',lambda event:self.status_label.configure(wraplength=max(200,event.width)))
         self.tabs=ttk.Notebook(self); self.tabs.pack(fill='both',expand=True,padx=20,pady=(0,16))
         self.pages={}
         for label in ('Inicio','Registros','Agenda','Hospitalización','Operaciones','Consultas','Administración','Guía'):
@@ -448,6 +452,7 @@ class HospitalApp(tk.Tk):
         else: self.progress.pack_forget()
         connected=self._session_active()
         self.session_button.configure(text='Cerrar sesión' if connected else 'Iniciar sesión',state='disabled' if busy else 'normal')
+        self.password_button.configure(state='normal' if connected and not busy and not self.read_only and getattr(self.service,'session',None) is not None else 'disabled')
         self._show_home_for_connection(connected)
         for button in (self.test_button,self.install_button,self.open_button,self.connection_button):
             button.configure(state='disabled' if busy else 'normal')
@@ -692,6 +697,10 @@ class HospitalApp(tk.Tk):
         if self.busy: return
         self._clear_session_data()
         self.open_hospital()
+
+    def change_password(self):
+        from .account_views import show_change_password
+        return show_change_password(self)
 
     def test_connection(self):
         try: service=HospitalService(self._settings())

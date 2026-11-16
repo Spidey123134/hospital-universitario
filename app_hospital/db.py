@@ -29,6 +29,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 SYSTEM_DATABASES = {"mysql", "sys", "information_schema", "performance_schema"}
 BACKUP_FORMAT = "hospital-universitario-json-v1"
+_ACCOUNT_EMAIL_UNSET = object()
 
 
 class ServiceError(Exception):
@@ -470,9 +471,15 @@ class HospitalService:
         from .user_accounts import user_account_options
         return user_account_options(self, search)
 
-    def update_user_account(self, user_id, roles, active, password=None):
+    def update_user_account(self, user_id, roles, active, password=None, *, email=_ACCOUNT_EMAIL_UNSET):
         from .user_accounts import update_user_account
-        return update_user_account(self, user_id, roles, active, password)
+        if email is _ACCOUNT_EMAIL_UNSET:
+            return update_user_account(self, user_id, roles, active, password)
+        return update_user_account(self, user_id, roles, active, password, email=email)
+
+    def change_own_password(self, current_password, new_password):
+        from .user_accounts import change_own_password
+        return change_own_password(self, current_password, new_password)
 
     @staticmethod
     def _page(limit, offset=0):

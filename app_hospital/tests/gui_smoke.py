@@ -61,12 +61,18 @@ def main():
         handle=int(app.wm_frame(),0)
         if not handle: raise AssertionError('No se pudo identificar la ventana propia para la captura.')
         ImageGrab.grab(window=handle).save(capture_dir/name)
-    def login_as(username,bootstrap=False):
+    def login_as(username,bootstrap=False,app_password=QA_APP_PASSWORD):
         window=app.login_window
         if not window.winfo_exists(): raise AssertionError('No se abrió la ventana de acceso de prueba.')
         window.username_var.set(username)
-        window.password_var.set(QA_APP_PASSWORD)
-        if bootstrap: window.confirmation_var.set(QA_APP_PASSWORD)
+        window.password_var.set(app_password)
+        if bootstrap:
+            window.confirmation_var.set(QA_APP_PASSWORD)
+            options=ui.HospitalService(app._settings()).bootstrap_options()
+            person_id=next(identifier for identifier,label in options if label==window.person_var.get())
+            with connection.cursor() as cur:
+                cur.execute('SELECT email FROM `'+database+'`.personal WHERE personal_id=%s',(person_id,))
+                window.email_var.set(cur.fetchone()[0])
         window.submit(); wait(app)
         if app.service is None: raise AssertionError('La cuenta de prueba no pudo abrir el hospital.')
     def wait_picker(picker,timeout=15):
@@ -483,9 +489,16 @@ def main():
             user_form.password_var.set(QA_APP_PASSWORD); user_form.confirmation_var.set(QA_APP_PASSWORD)
             reception_role=next(role_id for role_id,name,_description in app.service.user_account_options()['roles'] if name=='RECEPCION')
             user_form.role_vars[reception_role].set(True)
+            before_accounts=app.service.counts()['usuarios']
+            invalid_emails=[]
+            with patch.object(ui.messagebox,'showerror',side_effect=lambda _title,text,**_kw:invalid_emails.append(text)):
+                for invalid_email in ('', 'sinarroba', 'nombre@dominio'):
+                    user_form.email_var.set(invalid_email); user_form.save(); wait(app)
+            check('Nuevo usuario rechaza correos vacíos o sin formato antes de guardar',len(invalid_emails)==3 and app.service.counts()['usuarios']==before_accounts)
+            user_form.email_var.set('qa.recepcion@example.test')
             capture(app.active_form_window,'15_nuevo_usuario.png')
             user_form.save(); wait(app)
-            check('Usuarios guarda una cuenta de recepción y su rol sin mostrar contraseñas',len(app.user_view.grid.rows)==1 and app.user_view.grid.rows[0]['nombre_usuario']==QA_RECEPTION and app.user_view.grid.rows[0]['roles']=='RECEPCION' and 'password_hash' not in app.user_view.grid.columns)
+            check('Usuarios guarda cuenta, correo y rol de recepción sin mostrar contraseñas',len(app.user_view.grid.rows)==1 and app.user_view.grid.rows[0]['nombre_usuario']==QA_RECEPTION and app.user_view.grid.rows[0]['email']=='qa.recepcion@example.test' and app.user_view.grid.rows[0]['roles']=='RECEPCION' and 'password_hash' not in app.user_view.grid.columns)
             backup=qa/('respaldo_'+uuid.uuid4().hex+'.hospital.json')
             with patch.object(ui.filedialog,'asksaveasfilename',return_value=str(backup)): app.backup()
             wait(app)
@@ -523,6 +536,25 @@ def main():
             app.new_patient(); wait(app)
             check('Recepción puede abrir el alta de pacientes sin guardar cambios',app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==31 and str(app.new_button.cget('state'))=='normal')
             app.active_form.close(); app.update()
+            app.geometry('1020x700+30+20'); app.update()
+            check('Mi contraseña queda visible en tamaño mínimo para recepción',str(app.password_button.cget('state'))=='normal' and fully_visible(app.password_button,app))
+            app.password_button.invoke(); app.update()
+            password_window=app.change_password_window
+            password_form=app.active_form
+            password_window.geometry('560x450'); app.update()
+            check('El cambio de contraseña oculta sus campos y conserva los botones visibles',all(str(entry.cget('show'))=='*' for entry in password_form.controls.values()) and fully_visible(password_form.save_button,password_window) and fully_visible(password_form.cancel_button,password_window))
+            capture(password_window,'20_mi_contrasena.png')
+            new_app_password='SoloPrueba_Nueva_UI_2026'
+            password_form.current_var.set('Actual incorrecta QA')
+            password_form.new_var.set(new_app_password); password_form.confirmation_var.set(new_app_password)
+            password_form.save(); wait(app)
+            check('Una contraseña actual incorrecta conserva la cuenta y explica la corrección',app.service is not None and app.service.session.username==QA_RECEPTION and 'actual' in password_form.message_var.get() and 'correcta' in password_form.message_var.get())
+            password_form.current_var.set(QA_APP_PASSWORD)
+            password_form.new_var.set(new_app_password); password_form.confirmation_var.set(new_app_password)
+            password_form.save(); wait(app)
+            check('Guardar mi contraseña limpia los datos y pide volver a entrar',app.service is None and not app.record_grid.rows and app.login_window.winfo_exists() and not password_window.winfo_exists())
+            login_as(QA_RECEPTION,app_password=new_app_password)
+            check('La recepción vuelve a entrar con su nueva contraseña y conserva los pacientes',app.service.session.username==QA_RECEPTION and app.service.counts()['pacientes']==31)
             app.toggle_session(); app.update(); app.toggle_session(); wait(app); login_as(QA_SUPERUSER)
             check('El superusuario puede volver a entrar tras la sesión de recepción',app.service.session.username==QA_SUPERUSER and app.service.can('users') and app.service.counts()['pacientes']==31)
             app.connection_vars['password'].set(''); app.destroy(); app=None
@@ -543,7 +575,7 @@ def main():
         checks.append({'nombre':'La base hospital_universitario no cambia en la instancia aislada','correcta':snapshot_original()==original_before,'detalle':'Servidor exclusivo 127.0.0.1:33087; no se conectó al servicio MySQL del usuario.'})
         connection.close()
     passed=sum(x['correcta'] for x in checks)
-    sources=('app_hospital/main.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/catalog.py','app_hospital/patient_views.py','app_hospital/activity_views.py','app_hospital/admin_views.py','app_hospital/doctor_registration.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/authentication.py','app_hospital/login_views.py','app_hospital/user_accounts.py','app_hospital/reference_picker.py','app_hospital/validators.py','app_hospital/discharge_planning.py','app_hospital/hospitalization_views.py','app_hospital/hospitalization_forms.py','app_hospital/task_navigation.py','08_planificacion_altas.sql','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
+    sources=('app_hospital/main.py','app_hospital/account_views.py','app_hospital/data_cleanup.py','app_hospital/ui_widgets.py','app_hospital/catalog.py','app_hospital/patient_views.py','app_hospital/activity_views.py','app_hospital/admin_views.py','app_hospital/doctor_registration.py','app_hospital/read_models.py','app_hospital/db.py','app_hospital/authentication.py','app_hospital/login_views.py','app_hospital/user_accounts.py','app_hospital/reference_picker.py','app_hospital/validators.py','app_hospital/discharge_planning.py','app_hospital/hospitalization_views.py','app_hospital/hospitalization_forms.py','app_hospital/task_navigation.py','08_planificacion_altas.sql','app_hospital/tests/audit_data.py','app_hospital/tests/gui_smoke.py','datos/valores_completos.json','03_datos_demo.sql','05_datos_demo_ampliados.sql','hospital_demostracion.sql')
     report={'fecha_utc':datetime.now(timezone.utc).isoformat(),'estado':'APROBADO' if passed==len(checks) else 'FALLIDO','resumen':{'total':len(checks),'correctas':passed,'fallidas':len(checks)-passed},'pruebas':checks,'huellas_sha256':{name:hashlib.sha256((ROOT.parent/name).read_bytes()).hexdigest() for name in sources}}
     (ROOT.parent/'VALIDACION_INTERFAZ.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({'estado':report['estado'],'resumen':report['resumen'],'reporte':str(ROOT.parent/'VALIDACION_INTERFAZ.json')},ensure_ascii=True))

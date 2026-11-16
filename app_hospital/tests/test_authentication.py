@@ -208,7 +208,7 @@ class AuthenticationTests(TestCase):
             if transaction:
                 events.append('commit')
         self.open_connection.side_effect = connection
-        self.cursor.fetchone.side_effect = [{'rol_id': 1}, {'personal_id': 5, 'activo': 1}, None]
+        self.cursor.fetchone.side_effect = [{'rol_id': 1}, {'personal_id': 5, 'activo': 1, 'email': 'cuenta.qa@example.com'}, None]
         self.cursor.fetchall.side_effect = [[], self.rows('ADMINISTRACION')]
         self.cursor.lastrowid = 42
         def execute(query, params=None):

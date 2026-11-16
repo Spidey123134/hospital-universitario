@@ -216,17 +216,20 @@ def bootstrap_options(service, search=''):
 
 
 def bootstrap_superuser(service, values, username=None, password=None):
+    from .user_accounts import _EMAIL_UNSET, _account_email, validate_username
+    email = _EMAIL_UNSET
     if isinstance(values, dict):
-        if set(values) - {'personal_id', 'username', 'nombre_usuario', 'password'}:
+        if set(values) - {'personal_id', 'username', 'nombre_usuario', 'password', 'email'}:
             raise ServiceError('El alta del superusuario contiene campos no permitidos.')
         if 'username' in values and 'nombre_usuario' in values:
             raise ServiceError('Escribe un solo nombre de usuario.')
         personal_id = _identifier(values.get('personal_id'), 'empleado')
         username = values.get('username', values.get('nombre_usuario'))
         password = values.get('password')
+        if 'email' in values:
+            email = _account_email(values['email'])
     else:
         personal_id = _identifier(values, 'empleado')
-    from .user_accounts import validate_username
     username = validate_username(username)
     make_hash, _, secure = _hash_tools()
     encoded = make_hash(password)
@@ -237,10 +240,12 @@ def bootstrap_superuser(service, values, username=None, password=None):
             raise ServiceError('Falta el rol de administración del proyecto. Revisa la instalación de la base.')
         if _secure_superuser_exists(cursor):
             raise ServiceError('El superusuario ya está configurado. Inicia sesión con esa cuenta.')
-        cursor.execute('SELECT personal_id,activo FROM personal WHERE personal_id=%s FOR UPDATE', (personal_id,))
+        cursor.execute('SELECT personal_id,activo,email FROM personal WHERE personal_id=%s FOR UPDATE', (personal_id,))
         staff = cursor.fetchone()
         if staff is None or not staff['activo']:
             raise ServiceError('Selecciona personal activo para el primer superusuario.')
+        if email is _EMAIL_UNSET:
+            email = _account_email(staff.get('email'))
         cursor.execute('SELECT usuario_id,password_hash FROM usuarios WHERE personal_id=%s FOR UPDATE', (personal_id,))
         existing = cursor.fetchone()
         if existing is not None:
@@ -255,6 +260,8 @@ def bootstrap_superuser(service, values, username=None, password=None):
             cursor.execute('INSERT INTO usuarios(personal_id,nombre_usuario,password_hash,activo) VALUES(%s,%s,%s,1)',
                            (personal_id, username, encoded))
             cursor.execute('INSERT INTO usuario_roles(usuario_id,rol_id) VALUES(%s,%s)', (cursor.lastrowid, role['rol_id']))
+        if email != staff.get('email'):
+            cursor.execute('UPDATE personal SET email=%s WHERE personal_id=%s', (email, personal_id))
     service._login_failures = 0
     service._login_locked_until = 0.0
     return login(service, username, password)

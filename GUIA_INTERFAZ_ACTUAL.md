@@ -75,7 +75,9 @@ En **Operaciones**, deja **Todas las acciones** o elige Citas, Hospitalización,
 
 Para un médico nuevo, usa **Inicio → Equipo médico → Registrar médico**, o **Administración → Nuevo médico**. Completa sus datos, departamento y cédula; puedes elegir especialidad o dejarla pendiente. **Guardar médico** registra los datos juntos y lo deja disponible para agendar.
 
-El superusuario registra cuentas en **Administración → Usuarios y roles → Nuevo usuario**. Elige a una persona activa sin cuenta, escribe usuario y contraseña, repite la contraseña, marca sus roles y pulsa **Guardar cuenta**. Si la persona falta, regístrala primero en **Personal**. **Gestionar cuenta** permite cambiar roles, estado o contraseña. Si cambias tu propia contraseña o roles, vuelve a iniciar sesión.
+El superusuario registra cuentas en **Administración → Usuarios y roles → Nuevo usuario**. Elige a una persona activa sin cuenta, revisa su correo electrónico, escribe usuario y contraseña, repite la contraseña, marca sus roles y pulsa **Guardar cuenta**. El correo es obligatorio y debe tener un formato como **nombre@dominio.com**; si la persona ya tiene correo, aparece al seleccionarla. Puedes corregirlo antes de guardar. Si la persona falta, regístrala primero en **Personal**. **Gestionar cuenta** permite corregir correo, cambiar roles, estado o restablecer contraseña.
+
+Para cambiar tu propia contraseña, pulsa **Mi contraseña** junto a **Cerrar sesión**, sin importar tu rol. Escribe la contraseña actual, la nueva y repítela. La nueva debe tener entre 8 y 128 caracteres y ser diferente de la actual. Pulsa **Guardar contraseña** y entra de nuevo con la nueva. Si hay un formulario abierto, guárdalo o ciérralo primero. El primer superusuario también requiere un correo válido al configurarse.
 
 | Rol | Tareas de escritura principales |
 | --- | --- |

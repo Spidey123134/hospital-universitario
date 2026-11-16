@@ -55,7 +55,7 @@ class UserAccountTests(TestCase):
         self.open_connection.return_value.__enter__.return_value = self.connection
         self.cursor.lastrowid = 7
         self.values = {"personal_id": 3, "nombre_usuario": "cuenta.qa", "password": "Una contraseña de prueba",
-                       "roles": [1, 2], "activo": 1}
+                       "roles": [1, 2], "activo": 1, "email": "cuenta.qa@example.com"}
 
     def test_new_account_and_roles_use_one_transaction_and_return_no_hash(self):
         self.cursor.fetchone.return_value = {"personal_id": 3}
@@ -123,13 +123,14 @@ class UserAccountTests(TestCase):
         self.connection.rollback.assert_called_once()
 
     def test_staff_options_exclude_inactive_and_existing_accounts(self):
-        self.cursor.fetchall.side_effect = [[{"personal_id": 3, "label": "Ana Soto | MEDICO"}],
+        self.cursor.fetchall.side_effect = [[{"personal_id": 3, "label": "Ana Soto | MEDICO", "email": "ana@example.com"}],
                                            [{"rol_id": 1, "nombre": "ADMINISTRACION", "descripcion": "Administración"}]]
         result = user_account_options(self.service)
         query = self.cursor.execute.call_args_list[0].args[0]
         self.assertIn("p.activo=1", query)
         self.assertIn("NOT EXISTS", query)
         self.assertEqual(result["roles"][0][1], "ADMINISTRACION")
+        self.assertEqual(result["emails"], {3: "ana@example.com"})
 
     def test_personal_deactivation_protects_the_current_session(self):
         self.service.require_login = True

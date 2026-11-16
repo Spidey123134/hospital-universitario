@@ -71,6 +71,26 @@ class AppLoginTests(TestCase):
         self.assertIsNone(self.app.service)
         self.service.counts.assert_not_called(); self.service.create.assert_not_called()
 
+    def test_password_button_requires_login_and_is_available_to_reception(self):
+        self.assertEqual(str(self.app.password_button.cget('state')), 'disabled')
+        self.app.open_hospital(); self.finish_login(('RECEPCION',))
+        self.assertEqual(str(self.app.password_button.cget('state')), 'normal')
+        with patch('app_hospital.account_views.show_change_password') as show:
+            self.app.password_button.invoke()
+            show.assert_called_once_with(self.app)
+        self.app.toggle_session()
+        self.assertEqual(str(self.app.password_button.cget('state')), 'disabled')
+
+    def test_password_button_blocks_readonly_connections_and_busy_operations(self):
+        self.app.open_hospital(); self.finish_login()
+        self.app._set_ui_busy(True)
+        self.assertEqual(str(self.app.password_button.cget('state')), 'disabled')
+        self.app._set_ui_busy(False)
+        self.assertEqual(str(self.app.password_button.cget('state')), 'normal')
+        self.app.read_only = True
+        self.app._set_ui_busy(False)
+        self.assertEqual(str(self.app.password_button.cget('state')), 'disabled')
+
     def test_logout_clears_data_without_deleting_database_records(self):
         self.app.open_hospital(); self.finish_login()
         self.assertTrue(self.app.record_grid.rows)
