@@ -1,19 +1,15 @@
-"""Agenda completa y expediente de lectura, con filtros de fecha opcionales.
-
-Las ventanas reciben un servicio y una cuadrícula de la aplicación. No abren
-conexiones por su cuenta ni modifican información clínica.
-"""
+"""Agenda de citas y expediente de lectura, con filtros de fecha opcionales."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 import re
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from .db import ServiceError
 from .activity_views import ClinicalActivityView
-from .ui_widgets import pick_date
+from .ui_widgets import attach_date_picker
 
 
 STATE_LABELS = {
@@ -24,12 +20,14 @@ STATE_LABELS = {
     'Cancelada': 'CANCELADA',
     'No asistió': 'NO_ASISTIO',
 }
+RESCHEDULABLE_STATES = frozenset(('PROGRAMADA', 'CONFIRMADA'))
 SECTION_LABELS = {
     'contactos': 'Contactos de emergencia',
     'alergias': 'Alergias registradas',
     'polizas': 'Pólizas y cobertura',
     'citas': 'Citas',
     'consultas': 'Consultas médicas',
+    'diagnosticos': 'Diagnósticos',
     'recetas': 'Medicamentos recetados',
     'estudios': 'Estudios y resultados',
     'hospitalizaciones': 'Hospitalizaciones',
@@ -40,7 +38,8 @@ VISIBLE_COLUMNS = {
     'alergias': ('sustancia', 'reaccion', 'fecha_registro'),
     'polizas': ('numero_poliza', 'aseguradora', 'fecha_inicio', 'fecha_fin'),
     'citas': ('inicio', 'medico', 'motivo', 'estado'),
-    'consultas': ('fecha', 'medico', 'tipo', 'motivo'),
+    'consultas': ('fecha', 'diagnostico_principal', 'medico', 'tipo', 'motivo'),
+    'diagnosticos': ('fecha', 'codigo', 'diagnostico', 'medico', 'es_principal'),
     'recetas': ('fecha_prescripcion', 'medicamento', 'dosis', 'frecuencia', 'via_administracion', 'cantidad_prescrita'),
     'estudios': ('fecha_solicitud', 'procedimiento', 'estado', 'fecha_programada', 'fecha_resultado'),
     'hospitalizaciones': ('fecha_ingreso', 'fecha_alta', 'medico_responsable', 'motivo', 'camilla_actual'),
@@ -90,6 +89,51 @@ def _visible_grid_columns(grid, preferred):
             grid.tree.column(column, width=width, minwidth=min(width, 110), stretch=True)
 
 
+class AppointmentRescheduleForm(ttk.Frame):
+    def __init__(self, parent, row):
+        super().__init__(parent, padding=(18, 12))
+        self.appointment_id = row['cita_id']
+        start, end = (datetime.fromisoformat(str(row[key])) for key in ('inicio', 'fin'))
+        self.duration = end - start
+        self.columnconfigure(1, weight=1)
+        ttk.Label(self, text='Reprogramar cita', font=('Segoe UI', 16, 'bold')).grid(
+            row=0, column=0, columnspan=2, sticky='w')
+        ttk.Label(self, text=f"{row['paciente']} · {row['medico']}", wraplength=460).grid(
+            row=1, column=0, columnspan=2, sticky='w', pady=(5, 2))
+        ttk.Label(self, text=f"Horario actual del {start:%Y-%m-%d} a las {start:%H:%M}").grid(
+            row=2, column=0, columnspan=2, sticky='w')
+        ttk.Label(self, text='Nueva fecha').grid(row=3, column=0, sticky='w', padx=(0, 12), pady=(14, 5))
+        date_box = ttk.Frame(self)
+        date_box.grid(row=3, column=1, sticky='ew', pady=(14, 5))
+        date_box.columnconfigure(0, weight=1)
+        self.date_entry = ttk.Entry(date_box)
+        self.date_entry.insert(0, start.date().isoformat())
+        self.date_entry.grid(row=0, column=0, sticky='ew')
+        attach_date_picker(date_box, self.date_entry)
+        ttk.Label(self, text='Nueva hora de inicio').grid(row=4, column=0, sticky='w', padx=(0, 12), pady=5)
+        self.time_entry = ttk.Entry(self, width=14)
+        self.time_entry.insert(0, start.strftime('%H:%M:%S' if start.second else '%H:%M'))
+        self.time_entry.grid(row=4, column=1, sticky='w', pady=5)
+        ttk.Label(self, text='Usa el formato de 24 horas, por ejemplo 14:30. La cita conserva su duración.',
+                  wraplength=460).grid(row=5, column=0, columnspan=2, sticky='w', pady=(3, 5))
+
+    def values(self):
+        day = _parse_day(self.date_entry.get())
+        hour = self.time_entry.get().strip()
+        if not re.fullmatch(r'\d{1,2}:\d{2}(?::\d{2})?', hour):
+            raise ValueError('Escribe una hora en formato de 24 horas, por ejemplo 14:30.')
+        try:
+            start = datetime.combine(day, time(*(int(part) for part in hour.split(':'))))
+        except ValueError:
+            raise ValueError('La hora no existe. Revísala y vuelve a intentarlo.') from None
+        try:
+            end = start + self.duration
+        except OverflowError:
+            raise ValueError('El horario de la cita queda fuera del calendario disponible.') from None
+        return {'cita_id': self.appointment_id, 'inicio': start.isoformat(sep=' ', timespec='seconds'),
+                'fin': end.isoformat(sep=' ', timespec='seconds')}
+
+
 class AgendaView(ClinicalActivityView):
     """Agenda completa con consulta opcional por día y accesos de paciente."""
     def __init__(self, parent, app, grid_factory):
@@ -102,6 +146,10 @@ class AgendaView(ClinicalActivityView):
         self.day_next_button.pack(side='left')
         self.new_button = ttk.Button(self.actions, text='Agendar cita', style='Accent.TButton', command=self.new_appointment)
         self.new_button.pack(side='left', padx=6)
+        self.reschedule_button = ttk.Button(self.actions, text='Reprogramar cita', command=self.reschedule_appointment)
+        self.reschedule_button.pack(side='left')
+        self.cancel_button = ttk.Button(self.actions, text='Cancelar cita', command=self.cancel_appointment)
+        self.cancel_button.pack(side='left', padx=(6, 0))
         self._update_controls()
 
     def _update_controls(self):
@@ -112,12 +160,18 @@ class AgendaView(ClinicalActivityView):
             if widget is not None:
                 widget.configure(state='normal' if enabled else 'disabled')
         if hasattr(self, 'new_button'):
-            self.new_button.configure(state='normal' if enabled and not getattr(self.app, 'read_only', False) else 'disabled')
+            self.new_button.configure(state='normal' if enabled and self._can_change('agendar_cita') else 'disabled')
+        if hasattr(self, 'reschedule_button'):
+            row = self.grid.selected()
+            pending = enabled and row and row.get('estado') in RESCHEDULABLE_STATES
+            can_reschedule = pending and self._can_change('reprogramar_cita')
+            self.reschedule_button.configure(state='normal' if can_reschedule else 'disabled')
+            if hasattr(self, 'cancel_button'):
+                self.cancel_button.configure(
+                    state='normal' if pending and self._can_change('cancelar_cita') else 'disabled')
 
-    def choose_date(self):
-        if self._blocked() or not self._connected:
-            return
-        self.calendar_window = pick_date(self.winfo_toplevel(), self.date_var.get(), self._picked_date)
+    def _can_change(self, workflow):
+        return not self.app.read_only and self.app._allowed('workflow', workflow)
 
     def _picked_date(self, value):
         if self._blocked():
@@ -161,7 +215,103 @@ class AgendaView(ClinicalActivityView):
         if selected:
             initial['paciente_id'] = selected['paciente_id']
             initial['medico_id'] = selected['medico_id']
+        elif self.patient_var.get() in self.patient_map:
+            initial['paciente_id'] = self.patient_map[self.patient_var.get()]
         self.app.goto_workflow('agendar_cita', initial=initial)
+
+    def reschedule_appointment(self):
+        if self._blocked() or not self._connected:
+            return
+        if not self._can_change('reprogramar_cita'):
+            return self.app._error('Tu perfil no permite reprogramar citas.')
+        row = self._selected()
+        if row is None:
+            return
+        if row.get('estado') not in RESCHEDULABLE_STATES:
+            return self.app._error('Selecciona una cita programada o confirmada.')
+        app, service = self.app, self._display_service
+        previous = getattr(app, 'active_form_window', None)
+        if previous is not None and previous.winfo_exists():
+            previous.lift()
+            return previous
+
+        window = tk.Toplevel(app)
+        window.title('Reprogramar cita')
+        window.transient(app)
+        window.resizable(False, False)
+        form = AppointmentRescheduleForm(window, row)
+        form.pack(fill='both', expand=True)
+        footer = ttk.Frame(window, padding=(18, 0, 18, 14))
+        footer.pack(fill='x')
+        app.active_form, app.active_form_window = form, window
+
+        def close(_event=None):
+            if self._blocked():
+                return
+            window.destroy()
+            if app.active_form_window is window:
+                app.active_form = app.active_form_window = None
+
+        def save(_event=None):
+            if self._blocked():
+                return
+            try:
+                if app._require_service() is not service:
+                    raise ValueError('La conexión cambió. Abre de nuevo la cita desde Agenda.')
+                if not self._can_change('reprogramar_cita'):
+                    raise ValueError('Tu perfil no permite reprogramar citas.')
+                values = form.values()
+            except (ServiceError, ValueError) as error:
+                return messagebox.showerror('Revisa el nuevo horario', str(error), parent=window)
+
+            def saved(_result):
+                close()
+                if self._service_is_current(service):
+                    start = datetime.fromisoformat(values['inicio'])
+                    messagebox.showinfo('Cita reprogramada',
+                                        f"La cita quedó para el {start:%Y-%m-%d} a las {start:%H:%M}.", parent=app)
+                    self._picked_date(values['inicio'][:10])
+
+            app._run('Guardando el nuevo horario...',
+                     lambda: service.run_workflow('reprogramar_cita', values), saved)
+
+        ttk.Button(footer, text='Cancelar', command=close).pack(side='right', padx=(8, 0))
+        ttk.Button(footer, text='Guardar horario', style='Accent.TButton', command=save).pack(side='right')
+        form.save, form.close = save, close
+        window.bind('<Escape>', close)
+        for entry in (form.date_entry, form.time_entry):
+            entry.bind('<Return>', save)
+        window.protocol('WM_DELETE_WINDOW', close)
+        window.grab_set()
+        form.date_entry.focus_set()
+        return window
+
+    def cancel_appointment(self):
+        if self._blocked() or not self._connected:
+            return
+        if not self._can_change('cancelar_cita'):
+            return self.app._error('Tu perfil no permite cancelar citas.')
+        row = self._selected()
+        if row is None:
+            return
+        if row.get('estado') not in RESCHEDULABLE_STATES:
+            return self.app._error('Selecciona una cita programada o confirmada.')
+        if not messagebox.askyesno('Cancelar cita',
+                                    f"¿Quieres cancelar la cita de {row['paciente']} del {_display(row['inicio'])}?\n\n"
+                                    'La cita quedará en su historial como cancelada.',
+                                    default='no', parent=self.app):
+            return
+        service = self._display_service
+        if not self._service_is_current(service) or not self._can_change('cancelar_cita'):
+            return self.app._error('La conexión o los permisos cambiaron. Actualiza la agenda.')
+
+        def saved(_result):
+            messagebox.showinfo('Cita cancelada', 'La cita está cancelada y figura en el historial.',
+                                parent=self.app)
+            self.search()
+
+        self.app._run('Cancelando la cita...',
+                      lambda: service.run_workflow('cancelar_cita', {'cita_id': row['cita_id']}), saved)
 
 
 def _show_row_detail(parent, title, row):
@@ -217,7 +367,8 @@ def show_patient_record(app, payload, grid_factory):
     allergy_values = [str(row.get('sustancia') or 'Sustancia sin registrar') +
                       (f" ({row['reaccion']})" if row.get('reaccion') else '') for row in allergy_rows]
     allergies = '; '.join(value[:120] + ('…' if len(value) > 120 else '') for value in allergy_values[:3])
-    allergy_text = 'Alergias registradas: ' + allergies if allergies else 'No hay alergias registradas en esta base.'
+    allergy_text = ('Información de alergias reservada a los perfiles asistenciales.' if 'alergias' not in sections else
+                    'Alergias registradas: ' + allergies if allergies else 'No hay alergias registradas en esta base.')
     if sections.get('alergias', {}).get('truncated') or len(allergy_values) > 3:
         allergy_text += ' Revisa la sección Alergias para consultar la lista y sus detalles.'
     allergy_label = ttk.Label(window, text=allergy_text, padding=(20, 8), wraplength=900,
@@ -234,6 +385,7 @@ def show_patient_record(app, payload, grid_factory):
     cards.pack(fill='x')
     metrics = [('consultas_count', 'Consultas'), ('recetas_count', 'Recetas'),
                ('estudios_count', 'Estudios'), ('saldo_pendiente', 'Saldo de facturas emitidas')]
+    metrics = [(key, label) for key, label in metrics if key in summary]
     for i, (key, label) in enumerate(metrics):
         card = ttk.Frame(cards, style='White.TFrame', padding=(12, 8))
         card.grid(row=0, column=i, sticky='nsew', padx=(0, 8 if i < 3 else 0))
@@ -252,7 +404,7 @@ def show_patient_record(app, payload, grid_factory):
                              activestyle='none', exportselection=False, relief='flat', highlightthickness=0,
                              background='white', selectbackground='#1757a6', selectforeground='white')
     section_list.pack(fill='both', expand=True)
-    section_keys = list(SECTION_LABELS)
+    section_keys = [key for key in SECTION_LABELS if key in sections]
     for key in section_keys:
         count = sections.get(key, {}).get('total', 0)
         section_list.insert('end', f'{SECTION_LABELS[key]} ({count})')
@@ -287,7 +439,7 @@ def show_patient_record(app, payload, grid_factory):
                 return
             key = section_keys[selected[0]]
         else:
-            if key not in SECTION_LABELS:
+            if key not in section_keys:
                 raise ValueError('Sección de expediente desconocida.')
             index = section_keys.index(key)
             section_list.selection_clear(0, 'end')
@@ -330,7 +482,8 @@ def show_patient_record(app, payload, grid_factory):
         app.lift()
     appointment_button = ttk.Button(footer, text='Agendar cita para este paciente', style='Accent.TButton', command=new_appointment)
     appointment_button.pack(side='right', padx=(8, 0))
-    appointment_button.configure(state='disabled' if getattr(app, 'read_only', False) or not patient.get('activo') else 'normal')
+    can_schedule = getattr(source_service, 'can', lambda *args: True)('workflow', 'agendar_cita')
+    appointment_button.configure(state='disabled' if getattr(app, 'read_only', False) or not patient.get('activo') or not can_schedule else 'normal')
     ttk.Button(footer, text='Cerrar', command=window.destroy).pack(side='right')
     content.pack(fill='both', expand=True, padx=18, pady=(0, 10))
     window.section_list = section_list
@@ -340,5 +493,6 @@ def show_patient_record(app, payload, grid_factory):
     window.select_section = select_section
     window.detail_button = detail_button
     window.new_appointment_button = appointment_button
-    select_section('consultas')
+    if section_keys:
+        select_section('consultas' if 'consultas' in section_keys else section_keys[0])
     return window

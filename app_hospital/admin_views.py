@@ -34,9 +34,10 @@ class AdministrationView(ttk.Frame):
         self.search_var = tk.StringVar()
         self.state_var = tk.StringVar(value="Todos")
         self.mode_var = tk.StringVar()
+        self.directory_title = tk.StringVar(value="Directorio médico")
         self.note_var = tk.StringVar()
         self.pagination_var = tk.StringVar()
-        ttk.Label(self, text="Administración de demostración", font=("Segoe UI", 16, "bold")).pack(anchor="w")
+        ttk.Label(self, text="Personal del hospital", font=("Segoe UI", 16, "bold")).pack(anchor="w")
         ttk.Label(self, textvariable=self.mode_var, wraplength=1040).pack(anchor="w", pady=(5, 4))
         ttk.Label(self, text="Agrega médicos, personal y catálogos desde aquí. Usuarios permite al superusuario administrar las cuentas y sus roles.",
                   wraplength=1040).pack(anchor="w", pady=(0, 12))
@@ -60,7 +61,7 @@ class AdministrationView(ttk.Frame):
                                 style="Accent.TButton" if label == "Nuevo médico" else "TButton")
             button.grid(row=index // 4, column=column, sticky="ew", padx=(0, 8), pady=(0, 7))
             self.actions.append((button, writes))
-        ttk.Label(self, text="Directorio médico", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+        ttk.Label(self, textvariable=self.directory_title, font=("Segoe UI", 12, "bold")).pack(anchor="w")
         filters = ttk.Frame(self)
         filters.pack(fill="x", pady=(8, 8))
         ttk.Label(filters, text="Buscar nombre, cédula o especialidad").pack(side="left", padx=(0, 8))
@@ -103,9 +104,8 @@ class AdministrationView(ttk.Frame):
         self.export_button.configure(state="normal" if available and self.grid.rows else "disabled")
         self.prev_button.configure(state="normal" if available and self.offset > 0 else "disabled")
         self.next_button.configure(state="normal" if available and self.offset + len(self.grid.rows) < self.total else "disabled")
-        self.mode_var.set("Solo consulta: puedes ver el directorio y los catálogos." if self.connected and self.app.read_only
-                          else "Administración de demostración: puedes agregar registros y consultar los catálogos." if self.connected
-                          else "Abre el hospital para consultar el directorio y administrar sus registros.")
+        self.mode_var.set("Solo consulta" if self.connected and self.app.read_only
+                          else "" if self.connected else "Abre el hospital para consultar el directorio.")
 
     def set_connected(self, connected):
         self.connected = bool(connected)
@@ -121,6 +121,7 @@ class AdministrationView(ttk.Frame):
         self.offset = self.total = 0
         self.loaded = False
         self.grid.fill(list(DOCTOR_COLUMNS), [])
+        self.directory_title.set("Directorio médico")
         self.note_var.set("Ver médicos muestra el directorio completo. Puedes buscar y elegir activos, inactivos o todos.")
         self.pagination_var.set("")
         self._update_controls()
@@ -178,6 +179,7 @@ class AdministrationView(ttk.Frame):
             for index, row in enumerate(self.grid.rows):
                 self.grid.tree.item(str(index), values=[str(cell_value(column, row))[:1500] for column in self.grid.columns])
             self.total = result["total"]
+            self.directory_title.set(f"Directorio médico · {self.total} en la lista")
             self.loaded = True
             count = len(result["rows"])
             self.pagination_var.set(f"{offset + 1 if count else 0}–{offset + count} de {self.total} médicos · Hasta 200 por página")
@@ -441,7 +443,7 @@ class UserAccountsView(ttk.Frame):
         self.clear_button.pack(side="left", padx=(8, 0))
         actions = ttk.Frame(self)
         actions.pack(fill="x", pady=10)
-        self.new_button = ttk.Button(actions, text="Nuevo usuario", style="Accent.TButton", command=lambda: show_user_form(app))
+        self.new_button = ttk.Button(actions, text="Crear cuenta", style="Accent.TButton", command=lambda: show_user_form(app))
         self.new_button.pack(side="left")
         self.edit_button = ttk.Button(actions, text="Gestionar cuenta", command=self.manage_selected)
         self.edit_button.pack(side="left", padx=8)
@@ -576,8 +578,9 @@ def show_user_form(app, row=None):
         from .main import ScrollFrame
         from .user_accounts import validate_username, _validate_password
         from .validators import validate_email
+        from .password_widgets import PasswordField
         window = tk.Toplevel(app)
-        window.title("Gestionar cuenta" if row else "Nuevo usuario")
+        window.title("Gestionar cuenta" if row else "Crear cuenta")
         window.geometry("820x720")
         window.minsize(700, 560)
         window.transient(app)
@@ -615,9 +618,11 @@ def show_user_form(app, row=None):
         email_entry.grid(row=0, column=0, sticky="ew")
         ttk.Label(email_box, text="Ejemplo: nombre@dominio.com", font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=(3, 0))
         ttk.Label(form, text="Nueva contraseña" if row else "Contraseña *").grid(row=4, column=0, sticky="w", padx=(0, 16), pady=8)
-        ttk.Entry(form, textvariable=password, show="*").grid(row=4, column=1, sticky="ew", pady=8)
+        password_field = PasswordField(form, textvariable=password)
+        password_field.grid(row=4, column=1, sticky="ew", pady=8)
         ttk.Label(form, text="Confirmar contraseña").grid(row=5, column=0, sticky="w", padx=(0, 16), pady=8)
-        ttk.Entry(form, textvariable=confirmation, show="*").grid(row=5, column=1, sticky="ew", pady=8)
+        confirmation_field = PasswordField(form, textvariable=confirmation)
+        confirmation_field.grid(row=5, column=1, sticky="ew", pady=8)
         ttk.Label(form, text="Entre 8 y 128 caracteres." + (" Deja ambos campos vacíos para conservarla." if row else ""), wraplength=620).grid(row=6, column=0, columnspan=2, sticky="w", pady=(0, 10))
         ttk.Checkbutton(form, text="Cuenta activa", variable=active).grid(row=7, column=0, columnspan=2, sticky="w", pady=(0, 10))
         ttk.Label(form, text="Roles de la cuenta *", font=("Segoe UI", 11, "bold")).grid(row=8, column=0, columnspan=2, sticky="w")
@@ -636,6 +641,8 @@ def show_user_form(app, row=None):
         def clear_passwords():
             password.set("")
             confirmation.set("")
+            password_field.hide()
+            confirmation_field.hide()
 
         def close_form():
             if app.busy:
@@ -704,6 +711,7 @@ def show_user_form(app, row=None):
         ttk.Button(buttons, text="Cancelar", command=close_form).pack(side="right", padx=(8, 0))
         ttk.Button(buttons, text="Guardar cuenta", command=save, style="Accent.TButton").pack(side="right")
         form.username_var, form.password_var, form.confirmation_var = username, password, confirmation
+        form.password_fields = {'password': password_field, 'confirmation': confirmation_field}
         form.email_var, form.email_entry = email, email_entry
         if not row: form.personal_picker = staff_picker
         form.personal_var, form.active_var, form.role_vars = personal, active, role_vars

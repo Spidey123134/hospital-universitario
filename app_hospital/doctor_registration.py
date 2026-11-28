@@ -80,6 +80,7 @@ _DIRECTORY_SELECT = """SELECT m.medico_id,
 
 def doctor_directory(service, search="", active=None, limit=200, offset=0):
     """Lee todos los médicos con sus nombres, estado y especialidades."""
+    service._require_permission('read', 'medicos')
     if not isinstance(search, str) or len(search) > 200:
         raise ServiceError("Use una búsqueda de hasta 200 caracteres.")
     if active is not None:

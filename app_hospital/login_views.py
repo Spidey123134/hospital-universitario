@@ -7,6 +7,7 @@ from tkinter import ttk
 from .user_accounts import validate_username, _validate_password
 from .db import ServiceError
 from .validators import validate_email
+from .password_widgets import PasswordField
 
 
 def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
@@ -22,7 +23,7 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     title = "Crear el primer superusuario" if bootstrap else "Iniciar sesión en el hospital"
     ttk.Label(frame, text=title, font=("Segoe UI", 16, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
     text = ("Elige a la persona responsable y una contraseña para la aplicación. Esta configuración inicial se hace una sola vez."
-            if bootstrap else "Usa tu cuenta de la aplicación. Su contraseña es distinta de la conexión a MySQL.")
+            if bootstrap else "Usa tu cuenta de la aplicación. La contraseña tiene entre 8 y 128 caracteres y es distinta de la conexión a MySQL.")
     ttk.Label(frame, text=text, wraplength=510).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 16))
     username = tk.StringVar(value="superadmin" if bootstrap else "")
     password = tk.StringVar()
@@ -50,15 +51,19 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     controls.append(user_entry)
     row += 1
     ttk.Label(frame, text="Contraseña").grid(row=row, column=0, sticky="w", padx=(0, 12), pady=6)
-    password_entry = ttk.Entry(frame, textvariable=password, show="*")
-    password_entry.grid(row=row, column=1, sticky="ew", pady=6)
-    controls.append(password_entry)
+    password_field = PasswordField(frame, textvariable=password)
+    password_field.grid(row=row, column=1, sticky="ew", pady=6)
+    password_entry = password_field.entry
+    controls.append(password_field)
+    password_fields = {'password': password_field}
     row += 1
     if bootstrap:
         ttk.Label(frame, text="Confirmar contraseña").grid(row=row, column=0, sticky="w", padx=(0, 12), pady=6)
-        confirm_entry = ttk.Entry(frame, textvariable=confirmation, show="*")
-        confirm_entry.grid(row=row, column=1, sticky="ew", pady=6)
-        controls.append(confirm_entry)
+        confirm_field = PasswordField(frame, textvariable=confirmation)
+        confirm_field.grid(row=row, column=1, sticky="ew", pady=6)
+        confirm_entry = confirm_field.entry
+        controls.append(confirm_field)
+        password_fields['confirmation'] = confirm_field
         row += 1
         ttk.Label(frame, text="Entre 8 y 128 caracteres. El superusuario podrá registrar cuentas y asignar roles.", wraplength=510).grid(row=row, column=0, columnspan=2, sticky="w", pady=(6, 0))
         row += 1
@@ -69,6 +74,8 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     def clear_passwords():
         password.set("")
         confirmation.set("")
+        for field in password_fields.values():
+            field.hide()
 
     def close():
         if app.busy:
@@ -168,5 +175,6 @@ def show_login(app, service, on_success, bootstrap=False, on_cancel=None):
     window.username_var, window.password_var, window.confirmation_var = username, password, confirmation
     window.person_var, window.person_picker, window.message_var = person, person_picker, message
     window.email_var = email
+    window.password_fields = password_fields
     window.submit, window.cancel = submit, close
     return window

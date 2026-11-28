@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import time
 
+from .catalog import DELETE_MODES
 from .db import ServiceError
 from .read_models import _identifier
 
@@ -17,18 +18,66 @@ _WRITE_TABLES = {
     'RECEPCION': frozenset(('pacientes', 'contactos_emergencia', 'polizas', 'aseguradoras',
                            'hospitalizaciones', 'facturas', 'factura_detalle')),
     'FARMACIA': frozenset(('medicamentos', 'proveedores', 'lotes_medicamento')),
-    'LABORATORIO': frozenset(('resultados_procedimiento',)),
+    'LABORATORIO': frozenset(('ordenes_procedimiento', 'resultados_procedimiento')),
     'ENFERMERIA': frozenset(('notas_enfermeria', 'hospitalizaciones')),
 }
+_CREATE_ONLY_TABLES = {'LABORATORIO': frozenset(('procedimientos',))}
+_DELETE_TABLES = {
+    'MEDICO': frozenset(('diagnosticos',)),
+    'RECEPCION': frozenset(('pacientes', 'contactos_emergencia', 'aseguradoras', 'factura_detalle')),
+    'FARMACIA': frozenset(('medicamentos', 'proveedores', 'lotes_medicamento')),
+    'LABORATORIO': frozenset(('procedimientos',)),
+}
 _WORKFLOWS = {
-    'MEDICO': frozenset(('agendar_cita', 'confirmar_cita', 'cancelar_cita', 'alta_hospitalaria')),
-    'RECEPCION': frozenset(('agendar_cita', 'confirmar_cita', 'cancelar_cita', 'asignar_camilla',
+    'MEDICO': frozenset(('agendar_cita', 'reprogramar_cita', 'confirmar_cita', 'cancelar_cita', 'alta_hospitalaria')),
+    'RECEPCION': frozenset(('agendar_cita', 'reprogramar_cita', 'confirmar_cita', 'cancelar_cita', 'asignar_camilla',
                            'emitir_factura', 'anular_factura', 'registrar_pago')),
     'FARMACIA': frozenset(('registrar_movimiento', 'dispensar')),
     'LABORATORIO': frozenset(),
     'ENFERMERIA': frozenset(('asignar_camilla',)),
 }
-_ACTIONS = frozenset(('read', 'create', 'update', 'workflow', 'users', 'admin', 'doctor', 'plan_discharge'))
+# Reads are an explicit allowlist. Reference labels are a separate capability:
+# needing a patient's name for an operation does not grant their full record.
+READ_TABLES = {
+    'MEDICO': frozenset(('departamentos', 'especialidades', 'medicos', 'medico_especialidad',
+        'pacientes', 'contactos_emergencia', 'citas', 'consultas', 'diagnosticos',
+        'consulta_diagnosticos', 'alergias_paciente', 'hospitalizaciones', 'asignaciones_camilla',
+        'notas_enfermeria', 'habitaciones', 'camillas', 'medicamentos', 'recetas', 'receta_detalle',
+        'dispensaciones', 'dispensacion_detalle', 'procedimientos', 'ordenes_procedimiento',
+        'resultados_procedimiento')),
+    'RECEPCION': frozenset(('departamentos', 'especialidades', 'medicos', 'medico_especialidad',
+        'pacientes', 'contactos_emergencia', 'aseguradoras', 'polizas', 'citas',
+        'hospitalizaciones', 'asignaciones_camilla', 'habitaciones', 'camillas',
+        'facturas', 'factura_detalle', 'pagos')),
+    'FARMACIA': frozenset(('medicamentos', 'proveedores', 'lotes_medicamento', 'recetas',
+        'receta_detalle', 'dispensaciones', 'dispensacion_detalle', 'movimientos_inventario')),
+    'LABORATORIO': frozenset(('procedimientos', 'ordenes_procedimiento', 'resultados_procedimiento')),
+    'ENFERMERIA': frozenset(('departamentos', 'especialidades', 'medicos', 'medico_especialidad',
+        'pacientes', 'contactos_emergencia', 'alergias_paciente', 'consultas', 'diagnosticos',
+        'consulta_diagnosticos', 'hospitalizaciones', 'asignaciones_camilla', 'notas_enfermeria',
+        'habitaciones', 'camillas', 'medicamentos', 'recetas', 'receta_detalle',
+        'dispensaciones', 'dispensacion_detalle', 'procedimientos', 'ordenes_procedimiento',
+        'resultados_procedimiento')),
+}
+READ_REPORTS = {
+    'MEDICO': frozenset(('expedientes', 'medicos', 'recetas', 'camillas', 'pendientes')),
+    'RECEPCION': frozenset(('medicos', 'camillas', 'saldos')),
+    'FARMACIA': frozenset(('stock', 'lotes', 'pendientes')),
+    'LABORATORIO': frozenset(),
+    'ENFERMERIA': frozenset(('expedientes', 'medicos', 'recetas', 'camillas')),
+}
+REFERENCE_TABLES = {
+    'MEDICO': frozenset(('pacientes', 'medicos', 'consultas', 'citas', 'diagnosticos',
+        'medicamentos', 'recetas', 'procedimientos', 'hospitalizaciones', 'camillas',
+        'departamentos', 'especialidades')),
+    'RECEPCION': frozenset(('pacientes', 'medicos', 'aseguradoras', 'polizas',
+        'hospitalizaciones', 'camillas', 'consultas', 'facturas', 'citas', 'departamentos')),
+    'FARMACIA': frozenset(('medicamentos', 'proveedores', 'lotes_medicamento', 'recetas', 'personal')),
+    'LABORATORIO': frozenset(('consultas', 'procedimientos', 'ordenes_procedimiento', 'personal')),
+    'ENFERMERIA': frozenset(('hospitalizaciones', 'camillas', 'personal', 'consultas',
+        'medicos', 'pacientes')),
+}
+_ACTIONS = frozenset(('read', 'reference', 'create', 'update', 'delete', 'workflow', 'users', 'admin', 'doctor', 'plan_discharge'))
 _LOGIN_ERROR = 'No se pudo iniciar sesión. Revisa el usuario y la contraseña.'
 _ACCOUNT_QUERY = """SELECT u.usuario_id,u.personal_id,u.nombre_usuario,u.password_hash,
     u.activo AS usuario_activo,p.activo AS personal_activo,r.nombre AS rol
@@ -81,6 +130,8 @@ def can(service, action, target=None):
     if (not isinstance(action, str) or action not in _ACTIONS
             or (target is not None and not isinstance(target, str))):
         return False
+    if action == 'delete' and target is not None and target not in DELETE_MODES:
+        return False
     if not service.require_login:
         return True
     session = service.session
@@ -91,13 +142,40 @@ def can(service, action, target=None):
     if session.is_superuser:
         return True
     if action == 'read':
-        return True
+        # The targetless check only validates an active session (menus, metadata,
+        # own password); every method returning data must also check its target.
+        if target is None:
+            return True
+        if target == 'patient_record':
+            return bool(session.roles & {'MEDICO', 'RECEPCION', 'ENFERMERIA'})
+        if target.startswith('report:'):
+            return any(target[7:] in READ_REPORTS.get(role, ()) for role in session.roles)
+        return any(target in READ_TABLES.get(role, ()) for role in session.roles)
+    if action == 'reference':
+        if not target or '.' not in target:
+            return False
+        from .catalog import REFERENCE_COLUMNS
+        table, column = target.split('.', 1)
+        return (column in REFERENCE_COLUMNS.get(table, ())
+                and any(table in REFERENCE_TABLES.get(role, ()) for role in session.roles))
     if action == 'plan_discharge':
         return bool(session.roles & {'MEDICO', 'RECEPCION'})
+    if action == 'delete':
+        return any(target in _DELETE_TABLES.get(role, ()) if target is not None
+                   else bool(_DELETE_TABLES.get(role)) for role in session.roles)
     if action in ('admin', 'users', 'doctor'):
         return False
+    if action in ('create', 'update') and target is not None:
+        from .catalog import ACCESS_READONLY, HISTORY_READONLY, ROUTINE_ONLY
+        if target in ROUTINE_ONLY | ACCESS_READONLY or (action == 'update' and target in HISTORY_READONLY):
+            return False
     maps = _WORKFLOWS if action == 'workflow' else _WRITE_TABLES
     permitted = frozenset().union(*(maps.get(role, frozenset()) for role in session.roles))
+    if action == 'create':
+        permitted = permitted.union(*(_CREATE_ONLY_TABLES.get(role, ()) for role in session.roles))
+    elif action == 'update' and target is None:
+        from .catalog import HISTORY_READONLY
+        permitted -= HISTORY_READONLY
     return bool(permitted) if target is None else target in permitted
 
 

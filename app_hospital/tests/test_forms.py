@@ -178,7 +178,8 @@ class DataFormTests(TestCase):
 
     def test_email_requires_an_at_sign_and_a_domain_before_save(self):
         form=self.form([field('email',label='Correo electrónico')])
-        for value in ('sin-arroba','alguien@','@ejemplo.com','a@@ejemplo.com','a b@ejemplo.com'):
+        for value in ('sin-arroba','alguien@','@ejemplo.com','a@@ejemplo.com','a b@ejemplo.com',
+                      'alguien@ejemplo.mx','alguien@ejemplo.org','alguien@ejemplo.com.mx'):
             self.put(form,'email',value)
             with self.subTest(value=value),self.assertRaisesRegex(ValueError,'@'):
                 form.values()

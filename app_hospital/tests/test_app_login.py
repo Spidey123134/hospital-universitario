@@ -105,11 +105,20 @@ class AppLoginTests(TestCase):
     def test_reception_session_does_not_enable_doctor_or_account_management(self):
         self.app.open_hospital(); self.finish_login(('RECEPCION',))
         self.app.task_navigation.area_var.set('Equipo médico'); self.app.task_navigation.select_area()
-        doctor=self.app.task_navigation.buttons_by_id['new_doctor']
-        self.assertEqual(str(doctor.cget('state')),'disabled')
+        self.assertIn('doctors',self.app.task_navigation.buttons_by_id)
+        self.assertNotIn('new_doctor',self.app.task_navigation.buttons_by_id)
+        self.assertNotIn('Administración',self.app.task_navigation.area_picker.cget('values'))
         self.assertEqual(str(self.app.administration_tabs.tab(self.app.users_page,'state')),'disabled')
         self.app.open_users()
         self.service.user_directory.assert_not_called()
+
+    def test_superuser_home_opens_the_existing_account_form(self):
+        self.app.open_hospital(); self.finish_login()
+        self.assertEqual(self.app.task_navigation.area_var.get(),'Administración')
+        with patch('app_hospital.admin_views.show_user_form') as show:
+            self.app.task_navigation.buttons_by_id['create_account'].invoke()
+            show.assert_called_once_with(self.app)
+        self.service.create_user_account.assert_not_called()
 
     def test_login_result_for_an_old_connection_never_loads_records(self):
         self.app.open_hospital()

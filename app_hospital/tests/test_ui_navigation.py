@@ -73,8 +73,8 @@ class NavigationTests(TestCase):
         return {'patient':dict(self.rows[0]),'sections':sections,'summary':{}}
 
     def test_navigation_includes_visible_administration_and_separates_clinical_reports(self):
-        self.assertEqual(len(self.app.tabs.tabs()),8)
-        self.assertEqual(set(self.app.pages),{'Inicio','Registros','Agenda','Hospitalización','Operaciones','Consultas','Administración','Guía'})
+        self.assertEqual(len(self.app.tabs.tabs()),10)
+        self.assertEqual(set(self.app.pages),{'Inicio','Pacientes','Registros','Agenda','Cobros','Hospitalización','Operaciones','Consultas','Administración','Guía'})
         self.assertEqual(len(self.app.consultation_tabs.tabs()),2)
 
     def test_connection_panel_can_fold_without_changing_settings(self):
@@ -164,7 +164,7 @@ class NavigationTests(TestCase):
     def test_patient_record_is_readonly_and_blocks_stale_connection_actions(self):
         window=show_patient_record(self.app,self.payload(),ui.GridTable)
         self.addCleanup(lambda: window.destroy() if window.winfo_exists() else None)
-        self.assertEqual(window.section_list.size(),9)
+        self.assertEqual(window.section_list.size(),len(SECTION_LABELS))
         window.select_section('alergias')
         self.assertEqual(window.section_grid.rows[0]['sustancia'],'Penicilina')
         window.section_grid.tree.selection_set('0')

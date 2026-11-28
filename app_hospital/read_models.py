@@ -6,11 +6,15 @@ se muestran por medicamento; su resumen cuenta encabezados de receta.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from itertools import accumulate
 import re
 
 from .db import ServiceError
+from .medical_access import append_scope, patient_scope, record_scope
 
 
 APPOINTMENT_STATES = ('PROGRAMADA', 'CONFIRMADA', 'ATENDIDA', 'CANCELADA', 'NO_ASISTIO')
@@ -99,6 +103,15 @@ SECTIONS = {
         'LEFT JOIN consulta_diagnosticos cd ON cd.consulta_id=t.consulta_id AND cd.es_principal=1 '
         'LEFT JOIN diagnosticos d ON d.diagnostico_id=cd.diagnostico_id WHERE t.paciente_id=%s',
         't.fecha DESC,t.consulta_id DESC', 'Consultas con diagnóstico principal y mediciones registradas.'),
+    'diagnosticos': Section(
+        ('fecha', 'codigo', 'diagnostico', 'medico', 'es_principal', 'observaciones'),
+        "c.fecha,d.codigo,d.descripcion AS diagnostico,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
+        "CASE WHEN cd.es_principal THEN 'Sí' ELSE 'No' END AS es_principal,cd.observaciones",
+        'FROM consulta_diagnosticos cd JOIN consultas c ON c.consulta_id=cd.consulta_id '
+        'JOIN diagnosticos d ON d.diagnostico_id=cd.diagnostico_id '
+        'JOIN personal pe ON pe.personal_id=c.medico_id WHERE c.paciente_id=%s',
+        'c.fecha DESC,c.consulta_id DESC,cd.es_principal DESC,d.codigo',
+        'Diagnósticos principales y adicionales registrados en las consultas.'),
     'recetas': Section(
         ('receta_id', 'renglon', 'fecha_prescripcion', 'medicamento', 'concentracion',
          'dosis', 'frecuencia', 'duracion_dias', 'via_administracion',
@@ -140,29 +153,59 @@ SECTIONS = {
         'Cuentas y pagos registrados. El resumen de saldo pendiente incluye únicamente facturas emitidas.'),
 }
 
+SECTION_TABLES = {
+    'contactos': ('contactos_emergencia',), 'alergias': ('alergias_paciente',),
+    'polizas': ('polizas', 'aseguradoras'), 'citas': ('citas',),
+    'consultas': ('consultas', 'consulta_diagnosticos', 'diagnosticos'),
+    'diagnosticos': ('consultas', 'consulta_diagnosticos', 'diagnosticos'),
+    'recetas': ('recetas', 'receta_detalle', 'medicamentos', 'dispensacion_detalle'),
+    'estudios': ('ordenes_procedimiento', 'procedimientos', 'resultados_procedimiento'),
+    'hospitalizaciones': ('hospitalizaciones', 'asignaciones_camilla', 'camillas'),
+    'facturas': ('facturas', 'factura_detalle', 'pagos'),
+}
+
+
+def _can_read(service, *tables):
+    return all(service.can('read', table) for table in tables)
+
+
+def _patient_summary(service, cursor, patient_id):
+    # Omit both values and queries for forbidden domains. A COUNT or balance can
+    # reveal sensitive facts even when the corresponding detail grid is hidden.
+    metrics = (
+        ('consultas_count', ('consultas',), 'SELECT COUNT(*) FROM consultas WHERE paciente_id=%s'),
+        ('recetas_count', ('recetas',), 'SELECT COUNT(*) FROM recetas r JOIN consultas c ON c.consulta_id=r.consulta_id WHERE c.paciente_id=%s'),
+        ('estudios_count', ('ordenes_procedimiento',), 'SELECT COUNT(*) FROM ordenes_procedimiento o JOIN consultas c ON c.consulta_id=o.consulta_id WHERE c.paciente_id=%s'),
+        ('hospitalizaciones_abiertas', ('hospitalizaciones',), 'SELECT COUNT(*) FROM hospitalizaciones WHERE paciente_id=%s AND fecha_alta IS NULL'),
+        ('saldo_pendiente', ('facturas', 'factura_detalle', 'pagos'), "SELECT COALESCE(SUM(saldo),0) FROM v_facturas_saldo WHERE paciente_id=%s AND estado='EMITIDA'"),
+    )
+    allowed = [(name, query) for name, tables, query in metrics if _can_read(service, *tables)]
+    if not allowed:
+        return {}
+    cursor.execute('SELECT ' + ','.join('(' + query + ') AS ' + name for name, query in allowed),
+                   (patient_id,) * len(allowed))
+    return dict(cursor.fetchone())
+
 
 def patient_record(service, paciente_id, limit=50):
+    service._require_permission('read', 'patient_record')
     patient_id = _identifier(paciente_id, 'paciente')
     limit, _ = _pagination(service, limit)
     with service._connection() as conn, conn.cursor() as cursor:
         cursor.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
         try:
+            scope, params = patient_scope(service, 'p.paciente_id')
             cursor.execute("SELECT p.*,CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS nombre_completo "
-                           'FROM pacientes p WHERE p.paciente_id=%s', (patient_id,))
+                           'FROM pacientes p WHERE p.paciente_id=%s' + (' AND ' + scope if scope else ''),
+                           (patient_id,) + params)
             patient = cursor.fetchone()
             if patient is None:
                 raise ServiceError('No se encontró ese paciente. Actualice la lista y vuelva a seleccionarlo.')
-            cursor.execute(
-                'SELECT (SELECT COUNT(*) FROM consultas WHERE paciente_id=%s) AS consultas_count,'
-                '(SELECT COUNT(*) FROM recetas r JOIN consultas c ON c.consulta_id=r.consulta_id WHERE c.paciente_id=%s) AS recetas_count,'
-                '(SELECT COUNT(*) FROM ordenes_procedimiento o JOIN consultas c ON c.consulta_id=o.consulta_id WHERE c.paciente_id=%s) AS estudios_count,'
-                '(SELECT COUNT(*) FROM hospitalizaciones WHERE paciente_id=%s AND fecha_alta IS NULL) AS hospitalizaciones_abiertas,'
-                "(SELECT COALESCE(SUM(saldo),0) FROM v_facturas_saldo WHERE paciente_id=%s AND estado='EMITIDA') AS saldo_pendiente",
-                (patient_id,) * 5,
-            )
-            summary = dict(cursor.fetchone())
+            summary = _patient_summary(service, cursor, patient_id)
             sections = {}
             for name, spec in SECTIONS.items():
+                if not _can_read(service, *SECTION_TABLES[name]):
+                    continue
                 cursor.execute('SELECT COUNT(*) AS total ' + spec.source, (patient_id,))
                 total = int(cursor.fetchone()['total'])
                 cursor.execute('SELECT ' + spec.select + ' ' + spec.source + ' ORDER BY ' + spec.order + ' LIMIT %s',
@@ -176,6 +219,7 @@ def patient_record(service, paciente_id, limit=50):
 
 
 def appointments_for_day(service, fecha, estado=None, medico_id=None, search='', limit=200, offset=0):
+    service._require_permission('read', 'citas')
     day, start, end = _day(fecha)
     if estado is not None and estado not in APPOINTMENT_STATES:
         raise ServiceError('Seleccione un estado de cita válido.')
@@ -193,6 +237,7 @@ def appointments_for_day(service, fecha, estado=None, medico_id=None, search='',
     if search:
         clauses.append("LOCATE(%s,CONCAT_WS(' ',p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno))>0")
         params.append(search)
+    append_scope(clauses, params, record_scope(service, 'citas', 'c', own=True))
     where = ' WHERE ' + ' AND '.join(clauses)
     with service._connection() as conn, conn.cursor() as cursor:
         cursor.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
@@ -222,26 +267,18 @@ def _optional_identifier(value, label):
     return _identifier(value, label)
 
 
-def clinical_activity(service, kind, desde=None, hasta=None, estado=None, tipo=None,
-                      paciente_id=None, medico_id=None, search='', limit=200, offset=0):
-    """Lista citas o consultas de todo el hospital, con filtros opcionales.
-
-    Hasta incluye el día completo. Las citas se filtran por solapamiento del
-    intervalo; las consultas, por su fecha registrada. No se limita el historial
-    a personal o pacientes actualmente activos. Los conteos y la página comparten
-    filtros e instantánea de lectura, incluso cuando la página está vacía.
-    """
+def _require_activity_read(service, kind):
     if kind not in ('citas', 'consultas'):
         raise ServiceError('Seleccione Citas o Consultas médicas.')
-    first, last = _optional_day(desde), _optional_day(hasta)
-    if first is not None and last is not None and first[0] > last[0]:
-        raise ServiceError('La fecha Desde debe ser anterior o igual a Hasta.')
+    service._require_permission('read', kind)
+
+
+def _activity_source(service, kind, estado, tipo, paciente_id, medico_id, search, first=None, last=None):
     patient_id = _optional_identifier(paciente_id, 'paciente')
     doctor_id = _optional_identifier(medico_id, 'médico')
     if not isinstance(search, str) or len(search) > 200:
         raise ServiceError('Use una búsqueda de hasta 200 caracteres.')
     search = search.strip()
-    limit, offset = _pagination(service, limit, offset)
     estado = None if estado == '' else estado
     tipo = None if tipo == '' else tipo
     if kind == 'citas':
@@ -249,29 +286,15 @@ def clinical_activity(service, kind, desde=None, hasta=None, estado=None, tipo=N
             raise ServiceError('Seleccione un estado de cita válido.')
         if tipo is not None:
             raise ServiceError('Las citas se filtran por estado, no por tipo de consulta.')
-        columns, group_field, groups = APPOINTMENT_COLUMNS, 'estado', APPOINTMENT_STATES
-        source = ('FROM citas c JOIN pacientes p ON p.paciente_id=c.paciente_id '
-                  'JOIN personal pe ON pe.personal_id=c.medico_id ')
-        selection = ('c.cita_id,c.paciente_id,p.expediente_clinico,'
-                     "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
-                     "c.medico_id,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
-                     'c.inicio,c.fin,c.motivo,c.estado')
-        order = 'c.inicio DESC,c.cita_id DESC'
         search_fields = 'c.cita_id,p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno,c.motivo'
     else:
         if estado is not None:
             raise ServiceError('Las consultas médicas se filtran por tipo; no tienen un estado de cita.')
         if tipo is not None and tipo not in CONSULTATION_TYPES:
             raise ServiceError('Seleccione un tipo de consulta válido.')
-        columns, group_field, groups = CONSULTATION_COLUMNS, 'tipo', CONSULTATION_TYPES
-        source = ('FROM consultas c JOIN pacientes p ON p.paciente_id=c.paciente_id '
-                  'JOIN personal pe ON pe.personal_id=c.medico_id ')
-        selection = ('c.consulta_id,c.cita_id,c.paciente_id,p.expediente_clinico,'
-                     "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
-                     "c.medico_id,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
-                     'c.fecha,c.tipo,c.motivo,c.notas,c.peso_kg,c.talla_cm,c.temperatura_c')
-        order = 'c.fecha DESC,c.consulta_id DESC'
         search_fields = 'c.consulta_id,p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno,c.motivo,c.notas'
+    source = (f'FROM {kind} c JOIN pacientes p ON p.paciente_id=c.paciente_id '
+              'JOIN personal pe ON pe.personal_id=c.medico_id ')
     clauses, params = [], []
     if first is not None:
         clauses.append('c.fin>%s' if kind == 'citas' else 'c.fecha>=%s')
@@ -290,17 +313,50 @@ def clinical_activity(service, kind, desde=None, hasta=None, estado=None, tipo=N
     if search:
         clauses.append("LOCATE(%s,CONCAT_WS(' '," + search_fields + '))>0')
         params.append(search)
+    append_scope(clauses, params, record_scope(service, kind, 'c', own=True))
     where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
+    return source + where, tuple(params)
+
+
+def clinical_activity(service, kind, desde=None, hasta=None, estado=None, tipo=None,
+                      paciente_id=None, medico_id=None, search='', limit=200, offset=0):
+    """Lista citas o consultas de todo el hospital, con filtros opcionales.
+
+    Hasta incluye el día completo. Las citas se filtran por solapamiento del
+    intervalo; las consultas, por su fecha registrada. No se limita el historial
+    a personal o pacientes actualmente activos. Los conteos y la página comparten
+    filtros e instantánea de lectura, incluso cuando la página está vacía.
+    """
+    _require_activity_read(service, kind)
+    first, last = _optional_day(desde), _optional_day(hasta)
+    if first is not None and last is not None and first[0] > last[0]:
+        raise ServiceError('La fecha Desde debe ser anterior o igual a Hasta.')
+    source, params = _activity_source(service, kind, estado, tipo, paciente_id, medico_id, search, first, last)
+    limit, offset = _pagination(service, limit, offset)
+    if kind == 'citas':
+        columns, group_field, groups = APPOINTMENT_COLUMNS, 'estado', APPOINTMENT_STATES
+        selection = ('c.cita_id,c.paciente_id,p.expediente_clinico,'
+                     "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
+                     "c.medico_id,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
+                     'c.inicio,c.fin,c.motivo,c.estado')
+        order = 'c.inicio DESC,c.cita_id DESC'
+    else:
+        columns, group_field, groups = CONSULTATION_COLUMNS, 'tipo', CONSULTATION_TYPES
+        selection = ('c.consulta_id,c.cita_id,c.paciente_id,p.expediente_clinico,'
+                     "CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
+                     "c.medico_id,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,"
+                     'c.fecha,c.tipo,c.motivo,c.notas,c.peso_kg,c.talla_cm,c.temperatura_c')
+        order = 'c.fecha DESC,c.consulta_id DESC'
     with service._connection() as conn, conn.cursor() as cursor:
         cursor.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
         try:
-            cursor.execute('SELECT c.' + group_field + ',COUNT(*) AS n ' + source + where
-                           + ' GROUP BY c.' + group_field, tuple(params))
+            cursor.execute('SELECT c.' + group_field + ',COUNT(*) AS n ' + source
+                           + ' GROUP BY c.' + group_field, params)
             counts = dict.fromkeys(groups, 0)
             for row in cursor.fetchall():
                 counts[row[group_field]] = int(row['n'])
-            cursor.execute('SELECT ' + selection + ' ' + source + where + ' ORDER BY '
-                           + order + ' LIMIT %s OFFSET %s', tuple(params) + (limit, offset))
+            cursor.execute('SELECT ' + selection + ' ' + source + ' ORDER BY '
+                           + order + ' LIMIT %s OFFSET %s', params + (limit, offset))
             return {'kind': kind, 'date_from': first[0] if first else None,
                     'date_to': last[0] if last else None,
                     'columns': list(columns), 'rows': list(cursor.fetchall()),
@@ -308,3 +364,35 @@ def clinical_activity(service, kind, desde=None, hasta=None, estado=None, tipo=N
                     'counts': counts}
         finally:
             conn.rollback()
+
+
+def clinical_calendar_counts(service, kind, estado=None, tipo=None, paciente_id=None, medico_id=None, search=''):
+    """Devuelve un conteo por día para navegar el calendario con los filtros de la lista."""
+    _require_activity_read(service, kind)
+    source, params = _activity_source(service, kind, estado, tipo, paciente_id, medico_id, search)
+    if kind == 'citas':
+        # El fin es exclusivo: a medianoche, la cita pertenece al día anterior.
+        start = 'DATE(c.inicio)'
+        end = 'DATE(c.fin - INTERVAL 1 MICROSECOND)'
+    else:
+        start = end = 'DATE(c.fecha)'
+
+    changes = Counter()
+    with service._connection() as conn, conn.cursor() as cursor:
+        cursor.execute(f'SELECT {start} AS day_start,{end} AS day_end,COUNT(*) AS n '
+                       + source + ' GROUP BY day_start,day_end', params)
+        for row in cursor.fetchall():
+            first, last, count = row['day_start'], row['day_end'], int(row['n'])
+            changes[first] += count
+            if last < date.max:
+                changes[last + timedelta(days=1)] -= count
+
+    # Store only the boundaries of intervals, even for dates far apart.
+    days = sorted(changes)
+    totals = tuple(accumulate(changes[day] for day in days))
+
+    def count_on(day):
+        index = bisect_right(days, day)
+        return totals[index - 1] if index else 0
+
+    return count_on

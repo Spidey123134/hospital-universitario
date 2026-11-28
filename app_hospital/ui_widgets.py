@@ -66,7 +66,7 @@ def date_entry_value(current, selected, kind="date"):
 class DatePickerDialog(tk.Toplevel):
     """A nonblocking calendar. ``on_select`` receives a ``datetime.date``."""
 
-    def __init__(self, parent, initial, on_select):
+    def __init__(self, parent, initial, on_select, *, mark_day=None, mark_label="Día con registros"):
         if not callable(on_select):
             raise TypeError("on_select debe ser una función.")
         super().__init__(parent)
@@ -75,6 +75,7 @@ class DatePickerDialog(tk.Toplevel):
         self.resizable(False, False)
         self.transient(parent.winfo_toplevel())
         self._on_select = on_select
+        self._mark_day = mark_day
         self._closed = False
         self._previous_grab = self.grab_current()
         self.cursor_date = _initial_date(initial)
@@ -116,6 +117,8 @@ class DatePickerDialog(tk.Toplevel):
             self.days.columnconfigure(column, weight=1, uniform="day")
             ttk.Label(self.days, text=label, anchor="center", font=("Segoe UI", 9, "bold")).grid(
                 row=0, column=column, sticky="ew", pady=(0, 4))
+        if mark_day is not None:
+            ttk.Label(shell, text=f"• {mark_label}").pack(anchor="w", pady=(6, 0))
         ttk.Label(shell, textvariable=self.error_var, wraplength=405).pack(anchor="w", pady=(9, 12))
         actions = ttk.Frame(shell)
         actions.pack(fill="x")
@@ -195,7 +198,8 @@ class DatePickerDialog(tk.Toplevel):
                     continue
                 value = date(self.year, self.month, day)
                 chosen = value == self.cursor_date
-                button = ttk.Button(self.days, text=str(day), width=4,
+                text = f"{day} •" if self._mark_day is not None and self._mark_day(value) else str(day)
+                button = ttk.Button(self.days, text=text, width=4,
                     style="Calendar.Selected.TButton" if chosen else "Calendar.TButton",
                     command=lambda value=value: self.choose(value))
                 button.grid(row=row+1, column=column, sticky="nsew", padx=2, pady=2)
@@ -247,9 +251,9 @@ class DatePickerDialog(tk.Toplevel):
         self._dismiss()
 
 
-def pick_date(parent, initial, on_select):
+def pick_date(parent, initial, on_select, *, mark_day=None, mark_label="Día con registros"):
     """Open and immediately return a calendar; callback receives a date."""
-    return DatePickerDialog(parent, initial, on_select)
+    return DatePickerDialog(parent, initial, on_select, mark_day=mark_day, mark_label=mark_label)
 
 
 def attach_date_picker(parent, entry, kind="date"):

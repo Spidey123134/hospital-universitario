@@ -80,6 +80,7 @@ class ViewTests(TestCase):
         self.app.busy = False
         self.app.read_only = False
         self.app._require_service = Mock(return_value=self.service)
+        self.app._allowed = Mock(return_value=True)
         self.app._error = Mock()
         self.app.export_grid = Mock()
         self.app.open_patient_record = Mock()
@@ -222,11 +223,23 @@ class ViewTests(TestCase):
     def test_calendar_selection_uses_the_shared_picker_and_resets_pagination(self):
         view = self.agenda()
         view.offset = 200
-        with patch('app_hospital.patient_views.pick_date') as pick:
+        view.date_var.set('2026-10-01')
+        view.state_var.set('Confirmada')
+        view.search_var.set('Control')
+        marked = lambda day: int(day == date(2026, 10, 10))
+        with patch('app_hospital.activity_views.clinical_calendar_counts', return_value=marked) as counts:
             view.choose_date()
-            callback = pick.call_args.args[2]
-            callback(date(2026, 10, 10))
+        counts.assert_called_once_with(self.service, 'citas', estado='CONFIRMADA', tipo=None,
+                                       paciente_id=None, medico_id=None, search='Control')
+        calendar = view.calendar_window
+        self.assertEqual(calendar.day_buttons[date(2026, 10, 10)].cget('text'), '10 •')
+        self.assertEqual(calendar.day_buttons[date(2026, 10, 11)].cget('text'), '11')
+        calendar.change_month(1)
+        self.assertEqual(calendar.day_buttons[date(2026, 11, 10)].cget('text'), '10')
+        calendar.change_month(-1)
+        calendar.day_buttons[date(2026, 10, 10)].invoke()
         self.assertEqual(view.date_var.get(), '2026-10-10')
+        self.assertEqual(view.end_date_var.get(), '2026-10-10')
         self.assertEqual(self.service.clinical_activity.call_args.kwargs['offset'], 0)
 
     def test_new_appointment_keeps_the_selected_day_and_patient(self):
@@ -239,6 +252,55 @@ class ViewTests(TestCase):
         self.app.goto_workflow.assert_called_once_with('agendar_cita', initial={
             'inicio': '2026-11-02 09:00:00', 'fin': '2026-11-02 09:30:00',
             'paciente_id': 7, 'medico_id': 3})
+
+    def test_reschedule_validates_time_and_moves_agenda_to_the_new_day(self):
+        view = self.agenda()
+        self.service.clinical_activity.return_value = agenda_result([appointment()])
+        view.load()
+        view.grid.tree.selection_set('0')
+        self.app.update()
+        self.assertEqual(str(view.reschedule_button.cget('state')), 'normal')
+        view.reschedule_button.invoke()
+        form = self.app.active_form
+        self.assertEqual(form.date_entry.get(), '2026-11-02')
+        self.assertEqual(form.time_entry.get(), '10:00')
+        form.date_entry.delete(0, 'end')
+        form.date_entry.insert(0, '2026-11-05')
+        form.time_entry.delete(0, 'end')
+        form.time_entry.insert(0, '25:00')
+        with patch('app_hospital.patient_views.messagebox.showerror') as error:
+            form.save()
+        error.assert_called_once()
+        self.service.run_workflow.assert_not_called()
+        form.time_entry.delete(0, 'end')
+        form.time_entry.insert(0, '23:45')
+        with patch('app_hospital.patient_views.messagebox.showinfo') as notice:
+            form.save()
+        self.service.run_workflow.assert_called_once_with('reprogramar_cita', {
+            'cita_id': 4, 'inicio': '2026-11-05 23:45:00', 'fin': '2026-11-06 00:15:00'})
+        notice.assert_called_once()
+        self.assertIsNone(self.app.active_form_window)
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['desde'], date(2026, 11, 5))
+        self.assertEqual(self.service.clinical_activity.call_args.kwargs['hasta'], date(2026, 11, 5))
+
+    def test_reschedule_requires_pending_selection_and_writable_permission(self):
+        view = self.agenda()
+        self.service.clinical_activity.return_value = agenda_result(
+            [appointment(), dict(appointment(), cita_id=5, estado='CANCELADA')])
+        view.load()
+        self.assertEqual(str(view.reschedule_button.cget('state')), 'disabled')
+        view.grid.tree.selection_set('1')
+        self.app.update()
+        self.assertEqual(str(view.reschedule_button.cget('state')), 'disabled')
+        view.grid.tree.selection_set('0')
+        self.app.read_only = True
+        self.app.update()
+        self.assertEqual(str(view.reschedule_button.cget('state')), 'disabled')
+        self.app.read_only = False
+        self.app._allowed.return_value = False
+        view.reschedule_appointment()
+        self.app._error.assert_called_once()
+        self.service.run_workflow.assert_not_called()
 
     def assert_inside(self, widget, owner):
         self.assertTrue(widget.winfo_ismapped())
@@ -261,7 +323,7 @@ class ViewTests(TestCase):
         view.load()
         self.app.update()
         for widget in (view.previous_button, view.next_button, view.open_button,
-                       view.new_button, view.export_button, view.period_picker,
+                       view.new_button, view.reschedule_button, view.export_button, view.period_picker,
                        view.patient_picker, view.doctor_picker, view.state_picker,
                        view.date_entry, view.end_date_entry, view.end_calendar_button,
                        view.day_next_button, view.clear_button):

@@ -4,7 +4,7 @@ from unittest import TestCase, main
 from unittest.mock import MagicMock, patch
 
 from app_hospital.db import HospitalService, ServiceError, Settings
-from app_hospital.read_models import APPOINTMENT_STATES, CONSULTATION_TYPES
+from app_hospital.read_models import APPOINTMENT_STATES, CONSULTATION_TYPES, clinical_calendar_counts
 
 
 class ClinicalActivityTests(TestCase):
@@ -98,6 +98,30 @@ class ClinicalActivityTests(TestCase):
             self.assertIn('c.estado=%s', call.args[0])
             self.assertEqual(call.args[1][0], 'CONFIRMADA')
         self.assertIn('ORDER BY c.inicio DESC,c.cita_id DESC', self.cursor.execute.call_args_list[2].args[0])
+
+    def test_calendar_counts_aggregate_overlaps_without_page_or_date_restrictions(self):
+        first, overlap, last = date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 2)
+        self.cursor.fetchall.return_value = [
+            {'day_start': first, 'day_end': overlap, 'n': 250},
+            {'day_start': overlap, 'day_end': last, 'n': 2},
+        ]
+        counts = clinical_calendar_counts(self.service, 'citas', estado='CONFIRMADA',
+                                           paciente_id=12, medico_id=3, search='Control')
+        query, params = self.cursor.execute.call_args.args
+        self.assertNotIn('LIMIT', query)
+        self.assertIn('c.fin - INTERVAL 1 MICROSECOND', query)
+        self.assertIn('c.estado=%s', query)
+        self.assertIn('LOCATE(%s,', query)
+        self.assertEqual(params, ('CONFIRMADA', 12, 3, 'Control'))
+        self.assertEqual([counts(day) for day in (first, overlap, last, date(2027, 1, 3))],
+                         [250, 252, 2, 0])
+
+    def test_calendar_counts_require_the_same_read_permission_as_the_list(self):
+        with patch.object(self.service, '_require_permission', side_effect=ServiceError('Acceso denegado')) as require:
+            with self.assertRaisesRegex(ServiceError, 'Acceso denegado'):
+                clinical_calendar_counts(self.service, 'consultas')
+        require.assert_called_once_with('read', 'consultas')
+        self.open_connection.assert_not_called()
 
     def test_invalid_filters_fail_before_any_connection(self):
         invalid = [

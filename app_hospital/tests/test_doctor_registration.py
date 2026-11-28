@@ -58,6 +58,9 @@ class TransactionCursor:
         return False
 
     def execute(self, sql, params):
+        if sql.startswith('SET @hospital_actor_id='):
+            # Session context is not a pending business row.
+            return
         table, columns = re.fullmatch(r"INSERT INTO `([a-z_]+)` \((.*?)\) VALUES \(.*\)", sql).groups()
         if table == self.connection.fail_table:
             raise pymysql.err.IntegrityError(self.connection.fail_code, "conflicto de prueba")
@@ -97,7 +100,7 @@ class DoctorRegistrationTests(TestCase):
         self.addCleanup(self.connect_patch.stop)
         self.values = {"numero_empleado": "MED-042", "departamento_id": 2,
                        "nombre": "Ana", "apellido_paterno": "Soto", "apellido_materno": "Ríos",
-                       "telefono": "5512345678", "email": "ana@example.test",
+                       "telefono": "5512345678", "email": "ana@example.com",
                        "cedula_profesional": "CED-042", "especialidad_id": 3}
 
     def test_complete_registration_commits_staff_doctor_and_specialty_together(self):

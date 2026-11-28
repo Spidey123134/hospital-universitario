@@ -21,12 +21,19 @@ LABELS = {
     "notas_enfermeria": "Notas de enfermería", "lotes_medicamento": "Lotes de medicamentos",
     "receta_detalle": "Medicamentos de cada receta", "dispensaciones": "Entregas de farmacia",
     "dispensacion_detalle": "Detalle de entregas", "movimientos_inventario": "Movimientos de inventario",
-    "ordenes_procedimiento": "Órdenes de estudios", "resultados_procedimiento": "Resultados de estudios",
+    "procedimientos": "Catálogo de estudios", "ordenes_procedimiento": "Órdenes de estudios", "resultados_procedimiento": "Resultados de estudios",
     "factura_detalle": "Conceptos de facturas", "usuario_roles": "Roles de usuarios",
 }
 ROUTINE_ONLY = frozenset(("citas", "asignaciones_camilla", "movimientos_inventario", "dispensaciones", "dispensacion_detalle", "pagos"))
 ACCESS_READONLY = frozenset(("roles", "usuarios", "usuario_roles"))
 HISTORY_READONLY = frozenset(("hospitalizaciones", "consultas", "notas_enfermeria", "recetas", "resultados_procedimiento", "lotes_medicamento", "medico_especialidad", "consulta_diagnosticos"))
+DELETE_MODES = {
+    "pacientes": "deactivate",
+    "personal": "deactivate",
+    **dict.fromkeys(("departamentos", "especialidades", "habitaciones", "camillas",
+                     "contactos_emergencia", "aseguradoras", "diagnosticos", "medicamentos",
+                     "proveedores", "lotes_medicamento", "procedimientos", "factura_detalle"), "delete"),
+}
 CREATE_READONLY = {
     "hospitalizaciones": {"fecha_alta", "resumen_alta"},
     "facturas": {"estado"},
@@ -34,14 +41,15 @@ CREATE_READONLY = {
 UPDATE_READONLY = {
     "facturas": {"estado"},
     "receta_detalle": {"receta_id", "renglon", "medicamento_id"},
-    "ordenes_procedimiento": {"consulta_id", "procedimiento_id", "estado"},
+    "ordenes_procedimiento": {"consulta_id", "procedimiento_id", "fecha_solicitud", "estado"},
 }
 NOTES = {
     **{t: "Se registra desde Operaciones para comprobar las reglas del hospital." for t in ROUTINE_ONLY},
     **{t: "Esta tabla se consulta aquí. El superusuario administra las cuentas en Administración → Usuarios y roles; ADMINISTRACION corresponde a Superusuario. Las contraseñas y los enlaces no se editan como texto desde Registros." for t in ACCESS_READONLY},
     **{t: "Puede agregar registros. El historial existente se conserva sin edición desde la aplicación." for t in HISTORY_READONLY},
     "facturas": "Crear ABIERTA, agregar conceptos y después emitir desde Operaciones. El saldo se calcula automáticamente.",
-    "factura_detalle": "Solo se agregan o corrigen conceptos mientras la factura está ABIERTA.",
+    "factura_detalle": "Los conceptos se pueden agregar, corregir o eliminar mientras la factura está ABIERTA.",
+    "lotes_medicamento": "Puede registrar lotes y eliminar lotes sin movimientos ni entregas. Los lotes con historial se conservan.",
     "receta_detalle": "Una línea ya entregada no se puede modificar. Recetar no descuenta inventario; entregar sí.",
     "personal": "Aquí puedes registrar personal y actualizar sus datos de contacto y estado. Para un médico nuevo, usa Administración → Nuevo médico y completa su alta en un solo formulario.",
     "medicos": "Directorio con nombres y especialidades. Nuevo médico abre el alta completa; Editar seleccionado permite corregir la cédula. Los datos personales y el estado se actualizan en Personal del hospital.",
@@ -66,9 +74,40 @@ OPTION_LABELS = {
     "usuarios": ("nombre_usuario",),
 }
 
+# Only identifiers used by our foreign keys may be requested as reference values.
+# In particular, reference_options must never accept password_hash or an arbitrary
+# field as its value, even if an account can administer the source table.
+REFERENCE_COLUMNS = {
+    'departamentos': ('departamento_id',), 'especialidades': ('especialidad_id',),
+    'personal': ('personal_id',), 'medicos': ('medico_id',), 'pacientes': ('paciente_id',),
+    'aseguradoras': ('aseguradora_id',), 'polizas': ('poliza_id',),
+    'habitaciones': ('habitacion_id',), 'camillas': ('camilla_id',),
+    'citas': ('cita_id',), 'consultas': ('consulta_id',),
+    'diagnosticos': ('diagnostico_id',), 'hospitalizaciones': ('hospitalizacion_id',),
+    'medicamentos': ('medicamento_id',), 'proveedores': ('proveedor_id',),
+    'lotes_medicamento': ('lote_id',), 'recetas': ('receta_id',),
+    'receta_detalle': ('receta_id', 'renglon', 'medicamento_id'),
+    'dispensaciones': ('dispensacion_id',),
+    'dispensacion_detalle': ('dispensacion_detalle_id',),
+    'procedimientos': ('procedimiento_id',), 'ordenes_procedimiento': ('orden_id',),
+    'facturas': ('factura_id',), 'roles': ('rol_id',), 'usuarios': ('usuario_id',),
+}
+REFERENCE_FILTERS = {
+    'personal': frozenset(('puesto', 'activo')),
+    'pacientes': frozenset(('activo',)), 'citas': frozenset(('estado',)),
+    'hospitalizaciones': frozenset(('fecha_alta',)),
+    'camillas': frozenset(('estado_operativo',)), 'facturas': frozenset(('estado',)),
+}
+
 # Consultas fijas para que las relaciones se elijan por nombres y contexto.
 # El servicio solo agrega filtros sobre columnas verificadas del alias «t».
 REFERENCE_QUERIES = {
+    "ordenes_procedimiento": ("orden_id", """SELECT t.orden_id AS value,
+        CONCAT_WS(' | ',CONCAT('Orden ',t.orden_id),p.expediente_clinico,
+        CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno),pr.nombre,t.estado) AS label
+        FROM ordenes_procedimiento t JOIN consultas c ON c.consulta_id=t.consulta_id
+        JOIN pacientes p ON p.paciente_id=c.paciente_id
+        JOIN procedimientos pr ON pr.procedimiento_id=t.procedimiento_id"""),
     "citas": ("cita_id", """SELECT t.cita_id AS value,
         CONCAT_WS(' | ',CONCAT('Cita ',t.cita_id),CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno),
         CONCAT('Médico: ',CONCAT_WS(' ',pe.nombre,pe.apellido_paterno)),CAST(t.inicio AS CHAR),t.estado) AS label
@@ -120,6 +159,12 @@ def field(name, label, kind="text", required=True, reference=None, options=None)
 
 WORKFLOWS = {
     "agendar_cita": {"label": "Agendar cita", "description": "Comprueba que el paciente y el médico estén activos y no tengan otra cita en ese intervalo.", "procedure": "sp_agendar_cita", "out": True, "fields": [field("paciente_id","Paciente","int",reference=("pacientes","paciente_id")),field("medico_id","Médico","int",reference=("medicos","medico_id")),field("inicio","Inicio","datetime"),field("fin","Fin","datetime"),field("motivo","Motivo")]},
+    "reprogramar_cita": {
+        "label": "Reprogramar cita",
+        "description": "Cambia el horario de una cita pendiente si el paciente y el médico están disponibles.",
+        "fields": [field("cita_id", "Cita", "int", reference=("citas", "cita_id")),
+                   field("inicio", "Nuevo inicio", "datetime"), field("fin", "Nuevo fin", "datetime")],
+    },
     "confirmar_cita": {"label": "Confirmar cita", "description": "Pasa una cita PROGRAMADA a CONFIRMADA.", "fields": [field("cita_id","Cita","int",reference=("citas","cita_id"))]},
     "cancelar_cita": {"label": "Cancelar cita", "description": "Cancela una cita pendiente y conserva su registro.", "fields": [field("cita_id","Cita","int",reference=("citas","cita_id"))]},
     "asignar_camilla": {"label": "Asignar o trasladar camilla", "description": "Asigna una camilla operativa y libre; cierra la asignación anterior si es un traslado.", "procedure": "sp_asignar_camilla", "out": True, "fields": [field("hospitalizacion_id","Hospitalización abierta","int",reference=("hospitalizaciones","hospitalizacion_id")),field("camilla_id","Camilla","int",reference=("camillas","camilla_id")),field("inicio","Inicio de asignación","datetime")]},

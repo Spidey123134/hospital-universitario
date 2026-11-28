@@ -28,7 +28,8 @@ class AccountEmailTests(TestCase):
 
     def test_explicit_invalid_or_empty_email_is_rejected_before_connecting(self):
         for email in (None, '', '  ', 'sin-arroba', 'uno@@example.com', 'uno@example', 'uno @example.com',
-                      'uno@-example.com', 'x' * 145 + '@example.com'):
+                      'uno@-example.com', 'uno@example.mx', 'uno@example.org',
+                      'uno@example.com.mx', 'x' * 145 + '@example.com'):
             with self.subTest(email=bool(email)), self.assertRaisesRegex(ServiceError, 'correo'):
                 self.service.create_user_account(dict(self.values, email=email))
         self.connect.assert_not_called()
@@ -43,6 +44,14 @@ class AccountEmailTests(TestCase):
     def test_missing_saved_email_is_rejected_before_creating_account(self):
         self.cursor.fetchone.return_value = {'personal_id': 3, 'email': None}
         with self.assertRaisesRegex(ServiceError, 'correo'):
+            self.service.create_user_account(self.values)
+        self.assertEqual(self.writes(), [])
+        self.connection.rollback.assert_called_once()
+        self.connection.commit.assert_not_called()
+
+    def test_saved_noncom_email_requires_replacement_when_creating_a_new_account(self):
+        self.cursor.fetchone.return_value = {'personal_id': 3, 'email': 'anterior@example.test'}
+        with self.assertRaisesRegex(ServiceError, 'terminado en .com'):
             self.service.create_user_account(self.values)
         self.assertEqual(self.writes(), [])
         self.connection.rollback.assert_called_once()

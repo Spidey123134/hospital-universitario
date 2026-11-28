@@ -21,6 +21,7 @@ import pymysql
 
 from app_hospital.catalog import TABLES
 from app_hospital.db import HospitalService, PROJECT, ServiceError, Settings, quote
+from app_hospital.read_models import clinical_calendar_counts
 
 
 class ReadModelsQA:
@@ -159,6 +160,20 @@ class ReadModelsQA:
         self.check('El texto de búsqueda no puede convertirse en SQL',injected['total']==0 and injected['rows']==[])
         none=self.service.appointments_for_day('2037-03-01')
         self.check('Un día sin citas tiene cero en todos los estados',none['total']==0 and none['rows']==[] and all(n==0 for n in none['counts'].values()))
+        previous, following = self.day - timedelta(days=1), self.day + timedelta(days=1)
+        marks = clinical_calendar_counts(self.service, 'citas')
+        one_row = self.service.clinical_activity('citas', desde=self.day, hasta=self.day, limit=1)
+        self.check('El calendario cuenta las citas de cada día aunque se muestre una sola fila',
+                   len(one_row['rows']) == 1 and one_row['total'] == marks(self.day)
+                   and [marks(day) for day in (previous, self.day, following)] == [2, 4, 2])
+        exclusive = clinical_calendar_counts(self.service, 'citas', paciente_id=2, medico_id=2,
+                                             estado='PROGRAMADA', search='seguimiento')
+        self.check('El calendario respeta filtros y no suma al día siguiente una cita que termina a medianoche',
+                   [exclusive(day) for day in (previous, self.day, following)] == [1, 0, 1])
+        consultations = clinical_calendar_counts(self.service, 'consultas', paciente_id=1,
+                                                 tipo='URGENCIA', search='Revisión del historial')
+        self.check('El calendario de consultas marca la fecha registrada según tipo, paciente y búsqueda',
+                   consultations(date(2037, 2, 10)) == 1 and consultations(date(2037, 2, 11)) == 0)
         self.check('Leer la agenda no cambia ninguna fila de la copia',self.snapshot(self.database)==before)
 
     def readonly_tests(self):
@@ -172,6 +187,8 @@ class ReadModelsQA:
         self.check('La cuenta de consulta se reconoce como solo lectura',reader.validate_schema()['read_only'])
         self.check('La cuenta SELECT puede abrir un expediente completo',len(reader.patient_record(1)['sections'])==9)
         self.check('La cuenta SELECT puede consultar la agenda',reader.appointments_for_day(self.day)['total']==4)
+        self.check('La cuenta SELECT puede consultar las marcas del calendario',
+                   clinical_calendar_counts(reader, 'citas')(self.day) == 4)
         before=self.snapshot(self.database)
         self.reject('La cuenta SELECT sigue sin poder editar pacientes',lambda:reader.update('pacientes',{'paciente_id':1},{'nombre':'No permitido'}))
         self.check('El intento de escritura SELECT conserva todas las filas',self.snapshot(self.database)==before)

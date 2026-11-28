@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from .db import ServiceError
+from .read_models import clinical_calendar_counts
 from .ui_widgets import pick_date
 
 
@@ -45,6 +46,7 @@ class ClinicalActivityView(ttk.Frame):
         self._result = None
         self._display_service = self._choice_service = None
         self.patient_map, self.doctor_map = {}, {}
+        self._context_patient = None
         self.period_var = tk.StringVar(value=PERIODS[0])
         self.date_var = tk.StringVar()
         self.end_date_var = tk.StringVar()
@@ -157,6 +159,7 @@ class ClinicalActivityView(ttk.Frame):
         self.doctor_var.set('Todos los médicos')
         self.patient_map.clear()
         self.doctor_map.clear()
+        self._context_patient = None
         self.patient_picker.configure(values=['Todos los pacientes'])
         self.doctor_picker.configure(values=['Todos los médicos'])
         self.search_var.set('')
@@ -165,6 +168,15 @@ class ClinicalActivityView(ttk.Frame):
                           else 'Abre el hospital para consultar los registros.')
         self.grid.fill([], [])
         self._update_controls()
+
+    def select_patient(self, patient_id, patient_name):
+        """Prepara el filtro exacto sin depender de los primeros 500 nombres."""
+        self.reset()
+        label = f'{patient_name} (seleccionado)'
+        self._context_patient = label, patient_id
+        self.patient_map[label] = patient_id
+        self.patient_picker.configure(values=['Todos los pacientes', label])
+        self.patient_var.set(label)
 
     def clear_filters(self):
         if self._blocked():
@@ -226,9 +238,7 @@ class ClinicalActivityView(ttk.Frame):
                                 or self.end_date_var.get().strip() else 'Todas las fechas')
 
     def choose_date(self):
-        if self._blocked() or not self._connected:
-            return
-        self.calendar_window = pick_date(self.winfo_toplevel(), self.date_var.get(), self._picked_date)
+        self._choose_activity_date(self.date_var.get(), self._picked_date)
 
     def _picked_date(self, value):
         if self._blocked():
@@ -238,9 +248,29 @@ class ClinicalActivityView(ttk.Frame):
         self.search()
 
     def choose_end_date(self):
+        self._choose_activity_date(self.end_date_var.get(), self._picked_end_date)
+
+    def _choose_activity_date(self, initial, on_select):
         if self._blocked() or not self._connected:
             return
-        self.calendar_window = pick_date(self.winfo_toplevel(), self.end_date_var.get(), self._picked_end_date)
+        try:
+            service = self.app._require_service()
+            filters = self._activity_filters()
+        except (ValueError, ServiceError) as error:
+            return self.app._error(str(error))
+        kind = self.kind
+
+        def task():
+            return clinical_calendar_counts(service, kind, **filters)
+
+        def ready(count_on):
+            if self._connected and self._service_is_current(service):
+                noun = 'citas' if kind == 'citas' else 'consultas'
+                self.calendar_window = pick_date(
+                    self.winfo_toplevel(), initial, on_select, mark_day=count_on,
+                    mark_label=f'Día con {noun} según los filtros aplicados.')
+
+        self.app._run('Buscando días con registros…', task, ready)
 
     def _picked_end_date(self, value):
         if self._blocked():
@@ -265,6 +295,10 @@ class ClinicalActivityView(ttk.Frame):
         start, end = optional_date(self.date_var.get()), optional_date(self.end_date_var.get())
         if start is not None and end is not None and start > end:
             raise ValueError('La fecha Desde debe ser anterior o igual a Hasta.')
+        return {'desde': start, 'hasta': end, **self._activity_filters(),
+                'limit': self.limit, 'offset': self.offset}
+
+    def _activity_filters(self):
         term = self.search_var.get().strip()
         if len(term) > 200:
             raise ValueError('Usa una búsqueda de hasta 200 caracteres.')
@@ -277,11 +311,10 @@ class ClinicalActivityView(ttk.Frame):
         if category not in self.filter_labels:
             raise ValueError('Elige un estado de la lista.' if self.kind == 'citas' else 'Elige un tipo de consulta.')
         return {
-            'desde': start, 'hasta': end,
             'estado': self.filter_labels[category] if self.kind == 'citas' else None,
             'tipo': self.filter_labels[category] if self.kind == 'consultas' else None,
             'paciente_id': self.patient_map.get(patient), 'medico_id': self.doctor_map.get(doctor),
-            'search': term, 'limit': self.limit, 'offset': self.offset,
+            'search': term,
         }
 
     def _service_is_current(self, service):
@@ -341,6 +374,11 @@ class ClinicalActivityView(ttk.Frame):
             self.loaded, self._result, self.offset = True, result, result['offset']
             if choices is not None:
                 self.patient_map, self.doctor_map = choices
+                if self._context_patient is not None:
+                    label, patient_id = self._context_patient
+                    self.patient_map = {label: patient_id, **{
+                        key: value for key, value in self.patient_map.items() if value != patient_id and key != label
+                    }}
                 self.patient_picker.configure(values=['Todos los pacientes'] + list(self.patient_map))
                 self.doctor_picker.configure(values=['Todos los médicos'] + list(self.doctor_map))
                 self._choice_service = service

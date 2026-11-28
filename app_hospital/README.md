@@ -2,7 +2,7 @@
 
 La interfaz está programada en Python con Tkinter. MySQL conserva la información; PyMySQL conecta las ventanas con el servidor. No se necesita Workbench para utilizar el programa ni hay una caja para ejecutar SQL.
 
-La versión del **11 de noviembre de 2026** organiza Inicio por áreas y tareas y agrega **Hospitalización** con internados, calendario de salidas previstas y camas. Separa la previsión de salida del alta real; conserva sesión con roles, médicos y cuentas guiadas, agenda completa, correos válidos y pacientes nuevos visibles. La instalación nueva habilita la extensión de planificación sobre las mismas 36 tablas y 789 registros iniciales. Consulta la **[guía fácil actual](../GUIA_INTERFAZ_ACTUAL.md)**.
+La interfaz reúne la búsqueda de pacientes, el expediente, Agenda, Cobros y Hospitalización. **?** o **F1** abre la ayuda de la pantalla, las preguntas frecuentes y el ejemplo guiado. La instalación nueva habilita la planificación de salidas sobre las 36 tablas del conjunto de demostración. [Guía actual de la interfaz](../GUIA_INTERFAZ_ACTUAL.md)
 
 ## Uso en Windows
 
@@ -31,9 +31,11 @@ Para revisar una copia anterior, entra a **Inicio → Completar datos del proyec
 
 ## Funciones
 
-- **Inicio:** elige un área y después una de sus tareas. Pacientes, Equipo médico, Hospitalización, Atención, Estudios y laboratorio, Enfermería, Farmacia, Cobros y Administración presentan pocas acciones con su explicación. Los botones deshabilitados indican el permiso que falta. Conserva resumen, respaldos y mantenimiento.
+- **Inicio** muestra las tareas disponibles para tu perfil y los accesos de respaldo permitidos.
+- **Pacientes** permite combinar filtros de diagnóstico, edad, pago y cita según los permisos. Abre el expediente, Agenda o Cobros desde la fila seleccionada.
+- **Agenda** marca los días con citas en el calendario. Las citas pendientes se pueden reprogramar o cancelar con el permiso correspondiente.
+- **Cobros** permite crear y emitir facturas, agregar conceptos y medicamentos, registrar pagos y guardar un ticket imprimible.
 - **Otros registros:** consulta por tipo de registro, con búsqueda, detalle, formularios y páginas. Es el acceso avanzado; las tareas habituales se abren desde Inicio. Pacientes muestra una vista breve, expediente y acceso a citas.
-- **Agenda:** todas las fechas y personas inicialmente, con filtros opcionales y **Ver todo**.
 - **Hospitalización:** **Pacientes internados**, **Próximas salidas** con calendario y lista por fechas, y **Camas y camillas**. El ingreso guiado deriva paciente y médico de una consulta; la previsión de salida no confirma el alta ni libera cama.
 - **Operaciones:** acciones por Citas, Hospitalización, Farmacia y Cobros. Confirmar el alta efectiva cierra la estancia y libera su cama.
 - **Consultas:** atenciones clínicas con filtros e Informes del hospital con búsqueda y páginas.
@@ -46,7 +48,7 @@ El expediente es una lectura de contactos, alergias, pólizas, citas, consultas,
 
 Si quieres una práctica aparte, crea otra base con un nombre nuevo. Cada computadora del equipo mantiene su propia copia; los cambios hechos en una no aparecen automáticamente en las otras.
 
-El historial tiene restricciones: pagos, movimientos y entregas se consultan desde Otros registros con **Ver detalle** y se agregan mediante Operaciones. Las consultas y notas existentes se conservan. Los conceptos de facturas se modifican mientras la factura está ABIERTA. No se ofrece eliminación de registros. Las tablas de acceso se consultan desde Otros registros y se administran mediante el formulario específico de Usuarios y roles.
+Los pagos, movimientos y entregas registrados forman parte del historial. Los conceptos de factura se modifican mientras la factura está abierta. La acción **Eliminar** aparece en las tablas y perfiles autorizados. Para pacientes y personal, **Dar de baja** conserva el historial y marca su registro como inactivo. [Alcance de lectura por perfil](../PERMISOS_LECTURA.md)
 
 Si la cuenta MySQL tiene permisos de consulta, la aplicación permite abrir la base, buscar y leer sus registros, y deshabilita las acciones de escritura. Para registrar o modificar datos se necesita una cuenta MySQL con los permisos correspondientes.
 

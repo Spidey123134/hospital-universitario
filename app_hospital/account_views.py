@@ -6,6 +6,7 @@ from tkinter import ttk, messagebox
 
 from .db import ServiceError
 from .user_accounts import _validate_password
+from .password_widgets import PasswordField
 
 
 def show_change_password(app):
@@ -40,16 +41,15 @@ def show_change_password(app):
     form = ttk.Frame(window, padding=(20, 12)); form.pack(fill='both', expand=True)
     form.columnconfigure(1, weight=1)
     current, new, confirmation = tk.StringVar(), tk.StringVar(), tk.StringVar()
-    message, showing = tk.StringVar(), tk.BooleanVar(value=False)
+    message = tk.StringVar()
     entries = []
+    password_fields = []
     for index, (label, variable) in enumerate((('Contraseña actual', current), ('Nueva contraseña', new), ('Repetir nueva contraseña', confirmation))):
         ttk.Label(form, text=label).grid(row=index, column=0, sticky='w', padx=(0, 14), pady=8)
-        entry = ttk.Entry(form, textvariable=variable, show='*', width=35)
-        entry.grid(row=index, column=1, sticky='ew', pady=8)
-        entries.append(entry)
-    def toggle_visibility():
-        for entry in entries: entry.configure(show='' if showing.get() else '*')
-    ttk.Checkbutton(form, text='Mostrar contraseñas', variable=showing, command=toggle_visibility).grid(row=3, column=1, sticky='w', pady=(2, 7))
+        field = PasswordField(form, textvariable=variable, width=26)
+        field.grid(row=index, column=1, sticky='ew', pady=8)
+        entries.append(field.entry)
+        password_fields.append(field)
     ttk.Label(form, text='La nueva contraseña debe tener entre 8 y 128 caracteres y ser diferente de la actual.', wraplength=500).grid(row=4, column=0, columnspan=2, sticky='w', pady=(5, 8))
     ttk.Label(form, textvariable=message, wraplength=500).grid(row=5, column=0, columnspan=2, sticky='w')
     app.active_form, app.active_form_window = form, window
@@ -58,6 +58,9 @@ def show_change_password(app):
     def clear():
         for variable in (current, new, confirmation):
             try: variable.set('')
+            except tk.TclError: pass
+        for field in password_fields:
+            try: field.hide()
             except tk.TclError: pass
 
     def detach(_event=None):
@@ -114,7 +117,8 @@ def show_change_password(app):
     entries[-1].bind('<Return>', save)
     entries[0].focus_set()
     form.current_var, form.new_var, form.confirmation_var = current, new, confirmation
-    form.message_var, form.show_var = message, showing
+    form.message_var = message
+    form.password_fields = dict(zip(('current_password', 'new_password', 'confirmation'), password_fields))
     form.save, form.close = save, close
     form.save_button, form.cancel_button = save_button, cancel_button
     return window

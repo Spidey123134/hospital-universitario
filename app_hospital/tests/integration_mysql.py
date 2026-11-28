@@ -257,7 +257,7 @@ class IntegrationQA:
         self.check('Alta desde formulario devuelve clave y guarda texto literal con comillas', row['nombre'], values['nombre'])
         self.check('Texto con apariencia SQL no elimina pacientes', self.service.counts()['pacientes'], 31)
         self.check('Busqueda acepta comillas como texto literal', self.service.browse('pacientes', search="O'Connor")['total'], 1)
-        changed = self.service.update('pacientes', {'paciente_id': self.patient_id}, {'telefono': '555 010 9999', 'email': 'qa@example.invalid'})
+        changed = self.service.update('pacientes', {'paciente_id': self.patient_id}, {'telefono': '555 010 9999', 'email': 'qa@example.com'})
         self.check('Editar actualiza exactamente una fila', changed['affected'], 1)
         self.check('Telefono editado persiste', self.rows('pacientes', 'WHERE paciente_id=%s', (self.patient_id,))[0]['telefono'], '555 010 9999')
         self.reject('Fecha imposible se explica al usuario', lambda: self.service.create('pacientes', {**values, 'expediente_clinico': 'QABADDATE', 'fecha_nacimiento': '2026-02-31'}))

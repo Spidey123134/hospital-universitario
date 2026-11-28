@@ -8,11 +8,12 @@ El conjunto sigue siendo académico: las personas, contactos y operaciones no co
 
 ## La base para cada integrante
 
-1. Cada integrante necesita **MySQL Server y MySQL Workbench** en su computadora.
-2. Descarga [hospital_universitario_respaldo.sql](entrega_base/hospital_universitario_respaldo.sql), el respaldo de la base creada con estructura y registros.
-3. En Workbench, entra a tu servidor y elige **Server → Data Import → Import from Self-Contained File**.
-4. Selecciona el respaldo y pulsa **Start Import**. Importa en una instalación donde todavía no exista una base con ese nombre; conserva cualquier trabajo previo.
-5. Actualiza **Schemas** y abre **hospital_universitario → Tables**. Tendrás la copia guardada en tu MySQL. **No necesitas Python para esta etapa.**
+Con **MySQL Server 8.0.16 o posterior** iniciado, puedes instalar la base de dos maneras.
+
+- **Desde la aplicación.** Abre [ABRIR_HOSPITAL.bat](ABRIR_HOSPITAL.bat), completa los datos de conexión y pulsa **Crear base con ejemplos**. Elige un nombre de base que aún no exista. El asistente carga el conjunto académico y habilita la planificación de altas.
+- **Desde SQL.** En MySQL Workbench, abre y ejecuta [hospital_demostracion.sql](hospital_demostracion.sql) en un servidor donde todavía no exista `hospital_universitario`. Si vas a usar el calendario de salidas con esa instalación, ejecuta después [08_planificacion_altas.sql](08_planificacion_altas.sql). El [respaldo académico de entrega](entrega_base/hospital_universitario_respaldo.sql) sigue disponible para revisar la estructura y los datos.
+
+La primera vez que abras una base de demostración desde la interfaz, configura tu cuenta de **Superusuario**. Cada integrante usa las credenciales de su instalación local.
 
 **[Explicación clara y pasos para el equipo](BASE_DE_DATOS.md)** · [Informe de la base creada y respaldo](entrega_base/INFORME_BASE_CREADA.json).
 
@@ -39,7 +40,7 @@ Para el trabajo con MySQL se conservan el [tutorial de Workbench](tutorial/READM
 
 La base y la aplicación son entregas separadas. La interfaz de escritorio de [app_hospital](app_hospital/README.md) permite trabajar con la base mediante botones y formularios: pacientes, citas, consultas, recetas, farmacia, hospitalización y cobros. Se conecta a MySQL; los registros siguen guardados en el servidor de cada integrante.
 
-La actualización de la aplicación del **11 de noviembre de 2026** organiza **Inicio por áreas y tareas**, para trabajar sin recorrer tablas. **Hospitalización** reúne pacientes internados, **calendario de próximas salidas**, lista por fechas y **camas y camillas**. La fecha prevista se programa aparte del alta real: no cierra la estancia ni libera la cama. Conserva inicio de sesión con roles y superusuario, registro guiado de médicos y cuentas, filtros opcionales en citas y consultas, validación de correo y pacientes nuevos visibles al guardar. **[Guía fácil de la interfaz actual](GUIA_INTERFAZ_ACTUAL.md).**
+**Pacientes** reúne el buscador por diagnóstico, edad, citas y pagos con accesos al expediente, Agenda y Cobros. **Agenda** permite reprogramar o cancelar citas pendientes según el perfil. **Cobros** reúne facturas, conceptos, medicamentos, pagos y tickets imprimibles. El perfil Médico trabaja con los pacientes vinculados a su cuenta. [Guía de la interfaz y sus permisos](GUIA_INTERFAZ_ACTUAL.md)
 
 1. Extrae **todo** el proyecto y comprueba que MySQL Server esté iniciado.
 2. Abre **ABRIR_HOSPITAL.bat**. Requiere Python 3.10 o posterior con Tkinter; la primera vez descarga las dependencias de requirements.txt.
@@ -47,7 +48,7 @@ La actualización de la aplicación del **11 de noviembre de 2026** organiza **I
 4. Si la base ya existe, pulsa **Abrir hospital** e inicia sesión. La primera entrada permite configurar al superusuario. **Crear base con ejemplos** prepara una base independiente cuando el nombre todavía no existe.
 5. En **Inicio**, elige **Área** y después una tarea: Pacientes, Equipo médico, Hospitalización, Atención, Estudios y laboratorio, Enfermería, Farmacia, Cobros o Administración.
 
-**Inicio → Hospitalización → Ver próximas salidas** abre el calendario y la lista de pacientes. Selecciona a una persona para programar su fecha; confirma el alta únicamente cuando haya salido. El ingreso guiado toma al paciente y al médico de la consulta elegida. **Camas y camillas** muestra disponibilidad y ocupación. **Otros registros y catálogos** y **Consulta avanzada** conservan el acceso a los demás tipos de registro.
+**Inicio → Hospitalización → Ver próximas salidas** abre el calendario y la lista de pacientes. Selecciona a una persona para programar su fecha y confirma el alta cuando haya salido. **Camas y camillas** muestra disponibilidad y ocupación. **Buscar en tablas** abre los demás tipos de registro.
 
 La aplicación está hecha con Python y Tkinter. **PyMySQL** la conecta con MySQL Server mediante servidor, puerto, usuario y contraseña. La conexión local preparada utiliza **127.0.0.1:3306** y la base **hospital_universitario**; cada integrante usa los datos de su propia instalación. Workbench consulta la misma base y puede permanecer cerrado al usar la aplicación. GitHub comparte archivos, no sincroniza los datos guardados en las computadoras.
 
@@ -55,7 +56,7 @@ El superusuario registra cuentas desde **Administración → Usuarios y roles**.
 
 La base original conserva sus **36 tablas y 205 campos**. La extensión explícita de [planificación de altas](08_planificacion_altas.sql) añade una fecha prevista opcional sin modificar el alta efectiva. La instalación nueva de la aplicación la habilita; una copia anterior debe actualizarse con respaldo previo. Abrir la base no la migra automáticamente. Se admiten respaldos anteriores y respaldos con planificación.
 
-La [guía actual](GUIA_INTERFAZ_ACTUAL.md) explica las ocho pestañas. El [tutorial en texto](tutorial_interfaz/TUTORIAL.md) conserva instalación y ejercicios. Su [PDF anterior](tutorial_interfaz/tutorial_interfaz_hospital.pdf), Word y capturas muestran una versión previa y no se regeneraron. Los CSV guardan la página cargada; **Inicio → Crear respaldo completo** conserva las 36 tablas.
+Pulsa **?** o **F1** para abrir la ayuda de la pestaña actual, buscar una pregunta frecuente o seguir **Ejemplo guiado**. **Mis permisos** muestra las tareas disponibles para tu cuenta. El superusuario puede configurar el [historial opcional de cambios](AUDITORIA.md). Los CSV guardan la página cargada y **Inicio → Crear respaldo completo** guarda los datos de la base.
 
 Informes disponibles: [modelo de datos](VALIDACION.json), [tutorial SQL](tutorial/VALIDACION_TUTORIAL.json), [datos ampliados](VALIDACION_DATOS_AMPLIADOS.json), [servicio de la aplicación](VALIDACION_APP.json), [ventanas de Python](VALIDACION_INTERFAZ.json) y [validación de formularios](VALIDACION_FORMULARIOS.json). Cada informe registra sus comprobaciones y la versión de los archivos revisados.
 

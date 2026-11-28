@@ -229,10 +229,18 @@ def _fingerprint(records):
     return _digest(json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
 
 
-def _require_guards(records):
+def _require_guards(records, cursor=None, database=None):
     expected = expected_structure()[1]["TRIGGER"]
-    if len(records) != 23 or set(records) != expected or not set(GUARD_TABLES).issubset(records):
+    extra = set(records) - expected
+    if not expected.issubset(records) or not set(GUARD_TABLES).issubset(records):
         raise ServiceError("No se pudieron conservar las 23 reglas originales. No se modificó ningún dato.")
+    if extra:
+        # Conservar tambien los 108 triggers de la extension explicita. No
+        # aceptar nombres ajenos ni una auditoria parcial o de otra version.
+        from .audit_log import EVENTS, _status
+        audit_names = {'tr_audit_' + table + '_' + event.lower() for table in TABLES for event in EVENTS}
+        if extra != audit_names or cursor is None or not _status(cursor, database)['enabled']:
+            raise ServiceError('La base contiene reglas adicionales no verificadas. No se modificó ningún dato.')
 
 
 def _other_sessions(cur, database):
@@ -392,7 +400,7 @@ def apply_cleanup(settings: Settings, backup_path):
             _validate_fields(plan, metadata, foreign)
             _other_sessions(cur, settings.database)
             original = _triggers(cur, settings.database)
-            _require_guards(original)
+            _require_guards(original, cur, settings.database)
             cur.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
             try:
                 before = _snapshot(cur)

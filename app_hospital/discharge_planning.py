@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta
 import hashlib
 
 from .db import ServiceError
+from .medical_access import append_scope, patient_scope, record_scope, require_record_scope
 from .read_models import _identifier, _pagination, _optional_day
 
 VERSION = 1
@@ -30,7 +31,7 @@ def _available(cursor, service):
     return True
 
 def discharge_planning_status(service):
-    service._require_permission('read')
+    service._require_permission('read', 'hospitalizaciones')
     with service._connection() as connection, connection.cursor() as cursor:
         available = _available(cursor, service)
     return {'available': available, 'version': VERSION if available else 0, 'column': COLUMN}
@@ -76,7 +77,7 @@ def _urgency(row, today):
     return 'PROXIMA' if planned_day <= today + timedelta(days=7) else 'POSTERIOR'
 
 def hospitalization_overview(service, search='', status='internados', date_from=None, date_to=None, limit=200, offset=0):
-    service._require_permission('read')
+    service._require_permission('read', 'hospitalizaciones')
     search = _text(search)
     if status not in ('internados','todas','proximas','sin_fecha','vencidas','hoy','cerradas'):
         raise ServiceError('Selecciona un filtro de hospitalización válido.')
@@ -109,6 +110,7 @@ def hospitalization_overview(service, search='', status='internados', date_from=
         if search:
             clauses.append("LOCATE(%s,CONCAT_WS(' ',p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno,ca.codigo,ha.codigo,h.motivo))>0")
             params.append(search)
+        append_scope(clauses, params, patient_scope(service, 'h.paciente_id'))
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
         cursor.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
         try:
@@ -159,6 +161,7 @@ def plan_discharge(service, hospitalizacion_id, fecha_prevista):
     with service._connection(transaction=True) as connection, connection.cursor() as cursor:
         if not _available(cursor, service):
             raise ServiceError('La planificación aún no está habilitada. El superusuario debe actualizar esta base primero.')
+        require_record_scope(service, cursor, 'hospitalizaciones', 'hospitalizacion_id', identifier, own=True)
         cursor.execute('SELECT hospitalizacion_id,fecha_ingreso,fecha_alta FROM hospitalizaciones WHERE hospitalizacion_id=%s FOR UPDATE', (identifier,))
         row = cursor.fetchone()
         if row is None or row['fecha_alta'] is not None:
@@ -169,15 +172,17 @@ def plan_discharge(service, hospitalizacion_id, fecha_prevista):
     return {'hospitalizacion_id': identifier, 'fecha_prevista_alta': planned, 'affected': 1}
 
 def bed_overview(service, search='', status='todas', limit=200, offset=0):
-    service._require_permission('read')
+    service._require_permission('read', 'camillas')
     search = _text(search)
     if status not in ('todas','disponibles','ocupadas','mantenimiento','fuera_servicio'):
         raise ServiceError('Selecciona un filtro de camillas válido.')
     limit, offset = _pagination(service, limit, offset)
+    scope, scope_params = patient_scope(service, 'h.paciente_id')
     source = ('FROM camillas ca JOIN habitaciones ha ON ha.habitacion_id=ca.habitacion_id '
         'JOIN departamentos d ON d.departamento_id=ha.departamento_id LEFT JOIN asignaciones_camilla a ON a.camilla_id=ca.camilla_id AND a.fin IS NULL '
-        'LEFT JOIN hospitalizaciones h ON h.hospitalizacion_id=a.hospitalizacion_id LEFT JOIN pacientes p ON p.paciente_id=h.paciente_id ')
-    clauses, params = [], []
+        'LEFT JOIN hospitalizaciones h ON h.hospitalizacion_id=a.hospitalizacion_id '
+        + ('AND ' + scope + ' ' if scope else '') + 'LEFT JOIN pacientes p ON p.paciente_id=h.paciente_id ')
+    clauses, params = [], list(scope_params)
     if status == 'disponibles':
         clauses.extend(('a.asignacion_id IS NULL', "ca.estado_operativo='OPERATIVA'"))
     elif status == 'ocupadas':
@@ -208,21 +213,29 @@ def bed_overview(service, search='', status='todas', limit=200, offset=0):
             connection.rollback()
 
 def hospitalization_admission_options(service, search='', limit=500):
-    service._require_permission('read')
+    service._require_permission('create', 'hospitalizaciones')
+    clinical = service.can('read', 'consultas')
     search = _text(search)
     limit, _ = _pagination(service, limit)
     source = ('FROM consultas c JOIN pacientes p ON p.paciente_id=c.paciente_id JOIN personal pe ON pe.personal_id=c.medico_id '
         'WHERE p.activo=1 AND pe.activo=1 AND NOT EXISTS (SELECT 1 FROM hospitalizaciones h WHERE h.consulta_ingreso_id=c.consulta_id) '
         'AND NOT EXISTS (SELECT 1 FROM hospitalizaciones h WHERE h.paciente_id=c.paciente_id AND h.fecha_alta IS NULL)')
     params = []
+    scope, scope_params = record_scope(service, 'consultas', 'c', own=True)
+    if scope:
+        source += ' AND ' + scope
+        params.extend(scope_params)
     if search:
-        source += " AND LOCATE(%s,CONCAT_WS(' ',p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno,c.motivo))>0"
+        fields = 'p.expediente_clinico,p.nombre,p.apellido_paterno,p.apellido_materno,pe.nombre,pe.apellido_paterno,pe.apellido_materno'
+        if clinical:
+            fields += ',c.motivo'
+        source += " AND LOCATE(%s,CONCAT_WS(' '," + fields + "))>0"
         params.append(search)
     with service._connection() as connection, connection.cursor() as cursor:
         cursor.execute("SELECT c.consulta_id,c.paciente_id,c.medico_id,c.fecha AS fecha_consulta,CONCAT_WS(' ',p.nombre,p.apellido_paterno,p.apellido_materno) AS paciente,"
-                       "p.expediente_clinico,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico,c.motivo "
+                       "p.expediente_clinico,CONCAT_WS(' ',pe.nombre,pe.apellido_paterno,pe.apellido_materno) AS medico," + ('c.motivo ' if clinical else 'NULL AS motivo ')
                        + source + ' ORDER BY c.fecha DESC,c.consulta_id DESC LIMIT %s', tuple(params)+(limit,))
         rows = list(cursor.fetchall())
     for row in rows:
-        row['label'] = ' | '.join((row['paciente'], row['expediente_clinico'], str(row['fecha_consulta']), row['medico'], row['motivo']))
+        row['label'] = ' | '.join(str(value) for value in (row['paciente'], row['expediente_clinico'], row['fecha_consulta'], row['medico'], row.get('motivo')) if value is not None)
     return rows

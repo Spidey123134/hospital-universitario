@@ -153,7 +153,7 @@ def main():
             check('La interfaz abre 36 tablas',len(app.catalog)==36)
             initial_patient_ids={row['paciente_id'] for row in app.record_grid.rows}
             check('La primera lista conserva los treinta pacientes iniciales',len(initial_patient_ids)==30 and 1 in initial_patient_ids and app.service.counts()['pacientes']==30)
-            check('Las ocho secciones principales incluyen Hospitalización, Agenda y Administración',len(app.tabs.tabs())==8 and all(name in app.pages for name in ('Hospitalización','Agenda','Administración')))
+            check('Las secciones incluyen Pacientes, Agenda, Cobros y Administración',all(name in app.pages for name in ('Pacientes','Agenda','Cobros','Hospitalización','Administración')))
             check('Al abrir se pliega la conexion y queda el estado conectado',not app.connection.winfo_ismapped() and not app._connection_visible and 'Conectado' in app.connection_badge.get())
             app.connection_button.invoke(); app.update()
             check('Configurar conexion permite revisar los campos sin cambiar la base',app.connection.winfo_ismapped() and app.connection_vars['database'].get()==database)
@@ -207,7 +207,7 @@ def main():
             navigation=app.task_navigation
             for area in navigation.area_picker.cget('values'):
                 navigation.area_var.set(area); navigation.select_area(); app.update()
-                check('Inicio1020x700 permite alcanzar las tareas del área '+area,len(app.home_actions)<=7 and all(reveal_home(button) for button,_writes in app.home_actions))
+                check('Inicio1020x700 permite alcanzar las tareas del área '+area,len(app.home_actions)<=8 and all(reveal_home(button) for button,_writes in app.home_actions))
             navigation.area_var.set('Pacientes'); navigation.select_area(); app.update()
             reveal_home(navigation.buttons_by_id['new_patient'])
             navigation.buttons_by_id['new_patient'].invoke(); wait(app)
@@ -495,10 +495,10 @@ def main():
                 for invalid_email in ('', 'sinarroba', 'nombre@dominio'):
                     user_form.email_var.set(invalid_email); user_form.save(); wait(app)
             check('Nuevo usuario rechaza correos vacíos o sin formato antes de guardar',len(invalid_emails)==3 and app.service.counts()['usuarios']==before_accounts)
-            user_form.email_var.set('qa.recepcion@example.test')
+            user_form.email_var.set('qa.recepcion@example.com')
             capture(app.active_form_window,'15_nuevo_usuario.png')
             user_form.save(); wait(app)
-            check('Usuarios guarda cuenta, correo y rol de recepción sin mostrar contraseñas',len(app.user_view.grid.rows)==1 and app.user_view.grid.rows[0]['nombre_usuario']==QA_RECEPTION and app.user_view.grid.rows[0]['email']=='qa.recepcion@example.test' and app.user_view.grid.rows[0]['roles']=='RECEPCION' and 'password_hash' not in app.user_view.grid.columns)
+            check('Usuarios guarda cuenta, correo y rol de recepción sin mostrar contraseñas',len(app.user_view.grid.rows)==1 and app.user_view.grid.rows[0]['nombre_usuario']==QA_RECEPTION and app.user_view.grid.rows[0]['email']=='qa.recepcion@example.com' and app.user_view.grid.rows[0]['roles']=='RECEPCION' and 'password_hash' not in app.user_view.grid.columns)
             backup=qa/('respaldo_'+uuid.uuid4().hex+'.hospital.json')
             with patch.object(ui.filedialog,'asksaveasfilename',return_value=str(backup)): app.backup()
             wait(app)
@@ -531,8 +531,10 @@ def main():
             login_as(QA_RECEPTION)
             check('Recepción inicia una sesión real con su rol',app.service.session.username==QA_RECEPTION and app.service.session.roles==frozenset({'RECEPCION'}))
             app.task_navigation.area_var.set('Equipo médico'); app.task_navigation.select_area(); app.update()
-            doctor_button=app.task_navigation.buttons_by_id['new_doctor']
-            check('Recepción no puede administrar médicos ni cuentas',str(doctor_button.cget('state'))=='disabled' and str(app.administration_tabs.tab(app.users_page,'state'))=='disabled' and not app.service.can('users'))
+            check('Recepción puede ver el directorio médico y solo ve las tareas de su perfil en Inicio',
+                  'doctors' in app.task_navigation.buttons_by_id and 'new_doctor' not in app.task_navigation.buttons_by_id
+                  and 'Administración' not in app.task_navigation.area_picker.cget('values')
+                  and str(app.administration_tabs.tab(app.users_page,'state'))=='disabled' and not app.service.can('users'))
             app.new_patient(); wait(app)
             check('Recepción puede abrir el alta de pacientes sin guardar cambios',app.active_form_window.winfo_exists() and app.service.counts()['pacientes']==31 and str(app.new_button.cget('state'))=='normal')
             app.active_form.close(); app.update()

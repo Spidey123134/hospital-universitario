@@ -95,12 +95,12 @@ class ReadModelTests(TestCase):
         summary={'consultas_count':3,'recetas_count':2,'estudios_count':1,
                  'hospitalizaciones_abiertas':0,'saldo_pendiente':Decimal('35.00')}
         # La sección Recetas contiene renglones, no encabezados: cinco no es dos.
-        counts=(2,0,0,0,3,5,1,0,0)
+        counts=(2,0,0,0,3,0,5,1,0,0)
         self.cursor.fetchone.side_effect=[patient,summary]+[{'total':n} for n in counts]
-        self.cursor.fetchall.side_effect=[[{'contacto_id':1}],[],[],[],[{'consulta_id':1}],
+        self.cursor.fetchall.side_effect=[[{'contacto_id':1}],[],[],[],[{'consulta_id':1}],[],
                                          [{'receta_id':1,'renglon':1}], [{'orden_id':1}],[],[]]
         result=self.service.patient_record('1',limit=1)
-        self.assertEqual(set(result['sections']),{'contactos','alergias','polizas','citas','consultas',
+        self.assertEqual(set(result['sections']),{'contactos','alergias','polizas','citas','consultas','diagnosticos',
                                                   'recetas','estudios','hospitalizaciones','facturas'})
         self.assertEqual(result['patient']['activo'],0)
         self.assertEqual(result['sections']['contactos']['total'],2)
@@ -115,7 +115,7 @@ class ReadModelTests(TestCase):
         self.connection.rollback.assert_called_once()
 
     def test_patient_balance_counts_only_issued_invoices_and_methods_never_write(self):
-        self.cursor.fetchone.side_effect=[{'paciente_id':1}, {'saldo_pendiente':Decimal('0.00')}]+[{'total':0}]*9
+        self.cursor.fetchone.side_effect=[{'paciente_id':1}, {'saldo_pendiente':Decimal('0.00')}]+[{'total':0}]*10
         self.cursor.fetchall.return_value=[]
         self.service.patient_record(1)
         calls=self.cursor.execute.call_args_list

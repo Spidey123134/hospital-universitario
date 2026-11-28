@@ -81,7 +81,8 @@ class AccountFormsTests(TestCase):
 
     def test_missing_or_malformed_email_blocks_new_user_without_writing(self):
         form = self.fill_user()
-        for value in ("", "nombre", "nombre@", "@dominio.com", "nombre@dominio", "a b@dominio.com", "a@@dominio.com"):
+        for value in ("", "nombre", "nombre@", "@dominio.com", "nombre@dominio", "a b@dominio.com", "a@@dominio.com",
+                      "ana@example.mx", "ana@example.org", "ana@example.com.mx"):
             with self.subTest(value=value):
                 form.email_var.set(value)
                 form.save()

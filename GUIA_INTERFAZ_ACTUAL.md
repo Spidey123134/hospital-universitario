@@ -1,6 +1,6 @@
 # Guía fácil de la aplicación del hospital
 
-Versión del **11 de noviembre de 2026**. Empieza en **Inicio**, elige un área y después la tarea que necesitas. Los PDF, el Word y las capturas del tutorial anterior conservan el aspecto de versiones anteriores.
+Empieza en **Inicio**, elige un área y después la tarea que necesitas. Pulsa **?** o **F1** para ver qué controles usar en la pantalla actual.
 
 ## Abrir, entrar y volver otro día
 
@@ -25,15 +25,21 @@ En **Inicio**, el selector **Área** muestra unas pocas tareas a la vez:
 | Enfermería | Ver internados y camas, asignar o trasladar cama y registrar notas. |
 | Farmacia | Ver existencias, registrar medicamentos y lotes, entradas o entregas. |
 | Cobros | Ver saldos, crear facturas, agregar conceptos, emitir y registrar pagos. |
-| Administración | Administrar cuentas y consultar departamentos o aseguradoras. |
+| Administración | Crear cuentas, gestionar usuarios y consultar departamentos o aseguradoras. |
 
-Elige el área y pulsa la tarea. La descripción explica para qué sirve; si un botón está atenuado, indica el permiso que falta. **Otros registros y catálogos** abre los demás formularios. **Consulta avanzada** lleva a **Otros registros**, donde puedes buscar por tipo de registro.
+Inicio muestra las áreas y tareas de tu perfil. Elige el área y pulsa la tarea. **Otros registros y catálogos** abre los formularios que puedes usar. **Buscar en tablas** lleva a **Otros registros**, donde puedes buscar por tipo de registro.
 
 ## Pacientes: los anteriores y los nuevos
 
-**Inicio → Pacientes → Ver pacientes** muestra los pacientes guardados. Busca una parte del nombre o del expediente; **Limpiar** quita la búsqueda y **Anterior/Siguiente** recorre sus páginas. Selecciona una persona y pulsa **Ver expediente** para consultar su historia.
+**Pacientes** permite buscar por nombre, expediente, diagnóstico, edad, citas y facturación según los permisos de la cuenta. Selecciona una fila y pulsa **Ver expediente**, **Ver citas** o **Facturas y pagos**. El perfil Médico consulta pacientes vinculados por una cita no cancelada, consulta u hospitalización.
+
+En una instalación de demostración, **? → Ejemplo guiado → Cargar filtros y buscar** localiza el caso con diagnóstico `DX-004`, edad de 50 a 59 años, factura pagada y cita pendiente. El recorrido guía la revisión del expediente, la cita y el pago.
 
 Para agregar uno, usa **Inicio → Pacientes → Registrar paciente**. Completa los campos con asterisco, pulsa **Guardar** y espera **Registro guardado**. El nuevo paciente aparece primero y queda seleccionado; los anteriores se conservan. Si escribes correo, debe tener formato como nombre@dominio.com; puedes dejarlo vacío cuando sea opcional.
+
+## Dar de baja o eliminar un registro
+
+En **Otros registros**, abre la tabla, selecciona una fila y pulsa la acción disponible. **Dar de baja** marca a un paciente o integrante del personal como inactivo y conserva su historial. **Eliminar** borra filas permitidas, como un contacto de emergencia registrado por error o un estudio de catálogo que todavía no se ha utilizado. Revisa el registro en la confirmación antes de continuar. Los permisos se aplican según el perfil y MySQL comprueba las relaciones con otros registros.
 
 ## Ver quién está próximo a salir
 
@@ -69,13 +75,15 @@ En **Hospitalización → Camas y camillas** puedes revisar disponibilidad, ocup
 
 La pestaña **Consultas** separa **Consultas médicas**, con las atenciones registradas, e **Informes del hospital**, con recetas, existencias, especialidades, saldos y otros resultados preparados. Elige un informe y busca si lo necesitas; **Ver todo** retira la búsqueda.
 
+En **Agenda** y **Consultas médicas**, abre **Calendario** junto al campo de fecha. Un punto **•** marca los días con citas o consultas que coinciden con los filtros de persona, estado o búsqueda. En Agenda, pulsa un día para ver sus citas. En Consultas médicas, úsalo para ajustar el intervalo.
+
 En **Operaciones**, deja **Todas las acciones** o elige Citas, Hospitalización, Farmacia o Cobros. Selecciona una acción y completa su formulario. **Elegir de lista** permite buscar relaciones por nombre o expediente. Guarda y espera la confirmación. Cambiar una lista o un filtro solo cambia lo que ves.
 
 ## Médicos, personal y cuentas
 
 Para un médico nuevo, usa **Inicio → Equipo médico → Registrar médico**, o **Administración → Nuevo médico**. Completa sus datos, departamento y cédula; puedes elegir especialidad o dejarla pendiente. **Guardar médico** registra los datos juntos y lo deja disponible para agendar.
 
-El superusuario registra cuentas en **Administración → Usuarios y roles → Nuevo usuario**. Elige a una persona activa sin cuenta, revisa su correo electrónico, escribe usuario y contraseña, repite la contraseña, marca sus roles y pulsa **Guardar cuenta**. El correo es obligatorio y debe tener un formato como **nombre@dominio.com**; si la persona ya tiene correo, aparece al seleccionarla. Puedes corregirlo antes de guardar. Si la persona falta, regístrala primero en **Personal**. **Gestionar cuenta** permite corregir correo, cambiar roles, estado o restablecer contraseña.
+El superusuario registra cuentas en **Inicio → Administración → Crear cuenta**. Elige a una persona activa sin cuenta, revisa su correo electrónico, escribe usuario y contraseña, repite la contraseña, marca sus roles y pulsa **Guardar cuenta**. El correo es obligatorio y debe tener un formato como **nombre@dominio.com**. Si la persona ya tiene correo, aparece al seleccionarla y se puede corregir antes de guardar. Si la persona falta, regístrala primero en **Personal**. En **Administración → Usuarios y roles**, **Gestionar cuenta** permite corregir correo, cambiar roles, estado o restablecer contraseña.
 
 Para cambiar tu propia contraseña, pulsa **Mi contraseña** junto a **Cerrar sesión**, sin importar tu rol. Escribe la contraseña actual, la nueva y repítela. La nueva debe tener entre 8 y 128 caracteres y ser diferente de la actual. Pulsa **Guardar contraseña** y entra de nuevo con la nueva. Si hay un formulario abierto, guárdalo o ciérralo primero. El primer superusuario también requiere un correo válido al configurarse.
 
@@ -85,10 +93,12 @@ Para cambiar tu propia contraseña, pulsa **Mi contraseña** junto a **Cerrar se
 | Médico | Atención médica, citas, previsión de salida y confirmación de alta. |
 | Recepción | Pacientes, citas, ingreso, previsión de salida, camas y cobros. |
 | Farmacia | Medicamentos, lotes, inventario y entregas. |
-| Laboratorio | Resultados de estudios. |
+| Laboratorio | Consulta órdenes y resultados. Agrega estudios de tipo Laboratorio desde el catálogo, registra órdenes y captura sus resultados. |
 | Enfermería | Notas y asignación o traslado de camas. |
 
 Los botones reflejan la cuenta conectada y el servicio vuelve a comprobar el permiso al guardar. Una conexión MySQL marcada **Solo consulta** no permite escrituras. Las cuentas de ejemplo antiguas necesitan que el superusuario les configure una contraseña antes de entrar.
+
+Los correos capturados deben incluir `@`, terminar en `.com` y tener hasta 150 caracteres. Los campos de correo opcionales pueden quedar vacíos. En los formularios de cuenta, pulsa el ojito **Mostrar** junto al campo de contraseña para revisar lo que escribiste. Pulsa **Ocultar** para volver a enmascararla.
 
 ## Cómo se conecta con SQL
 

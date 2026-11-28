@@ -165,10 +165,10 @@ class AuthenticationTests(TestCase):
         self.cursor.fetchall.return_value = self.rows('MEDICO')
         tables = {table['name']: table for table in self.service.tables()}
         self.assertTrue(tables['consultas']['can_create'])
-        self.assertFalse(tables['personal']['can_create'])
-        self.assertFalse(tables['facturas']['can_create'])
+        self.assertNotIn('personal', tables)
+        self.assertNotIn('facturas', tables)
         self.assertEqual({item['name'] for item in self.service.workflows()},
-                         {'agendar_cita', 'confirmar_cita', 'cancelar_cita', 'alta_hospitalaria'})
+                         {'agendar_cita', 'reprogramar_cita', 'confirmar_cita', 'cancelar_cita', 'alta_hospitalaria'})
 
     def test_secure_admin_blocks_bootstrap_even_if_that_account_is_inactive(self):
         self.cursor.fetchall.return_value = [{'password_hash': self.encoded}]
