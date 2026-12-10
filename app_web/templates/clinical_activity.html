@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% from 'clinical_macros.html' import pager, month_grid %}
+{% block content %}
+<header class="page-heading">
+    <div>
+        <h1>{{ title }}</h1>
+    </div>
+    {% if kind == 'citas' and service.can('workflow', 'agendar_cita') %}
+    <a class="button" data-tour="new-appointment" href="{{ href('/operacion/agendar_cita', paciente_id=paciente_id, volver=current) }}">Agendar cita</a>
+    {% elif kind == 'consultas' and service.can('create', 'consultas') %}
+    <a class="button" href="{{ href('/registros/consultas/nuevo', paciente_id=paciente_id, volver=current) }}">Registrar consulta</a>
+    {% endif %}
+</header>
+<form method="get" class="filters" role="search" aria-label="Buscar {{ title|lower }}" data-tour="activity-filters">
+    {% if paciente_id %}<input type="hidden" name="paciente_id" value="{{ paciente_id }}">{% endif %}
+    {% if calendar %}<input type="hidden" name="mes" value="{{ calendar.month }}">{% endif %}
+    <label>{{ q_label }} <input type="search" name="q" maxlength="200" value="{{ q }}"></label>
+    <label>Fecha <input type="date" name="dia" value="{{ dia }}"></label>
+    <label>{{ 'Estado' if kind == 'citas' else 'Tipo de consulta' }}
+        <select name="{{ 'estado' if kind == 'citas' else 'tipo' }}">
+            <option value="">Todos</option>
+            {% for value, label in labels.items() %}<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if choices %}
+    <label>Médico
+        <select name="medico_id">
+            <option value="">Todos</option>
+            {% for value, label in choices %}<option value="{{ value }}"{% if value == medico_id %} selected{% endif %}>{{ label.split(' | ')[1] if ' | ' in label else label }}</option>{% endfor %}
+        </select>
+    </label>
+    {% endif %}
+    <button type="submit">Buscar</button>
+    {% if q or dia or selected or medico_id %}<a href="{{ href(request.url.path, paciente_id=paciente_id) }}">Limpiar filtros</a>{% endif %}
+</form>
+{% if kind == 'citas' %}
+<p><a href="{{ change(mes='' if calendar else month, offset='') }}">{{ 'Ocultar calendario' if calendar else 'Ver calendario' }}</a></p>
+{% endif %}
+{% if calendar %}{{ month_grid(calendar, change) }}{% endif %}
+<section aria-label="{{ title }}" data-tour="activity-list">
+    {% for item in result.rows %}
+    <article class="card">
+        <div class="page-heading">
+            <div>
+                <h2>{% if service.can('read', 'patient_record') %}<a href="/pacientes/{{ item.paciente_id }}">{{ item.paciente }}</a>{% else %}{{ item.paciente }}{% endif %}</h2>
+                <p>{{ item.expediente_clinico }} · {{ item.medico }}</p>
+            </div>
+            {% if kind == 'citas' %}<span class="pill">{{ labels.get(item.estado, item.estado) }}</span>
+            {% else %}<span class="pill">{{ labels.get(item.tipo, item.tipo) }}</span>{% endif %}
+        </div>
+        {% if kind == 'citas' %}
+        <p><strong>{{ item.inicio.strftime('%d/%m/%Y · %H:%M') }}</strong> a {{ item.fin.strftime('%H:%M') }} · {{ item.motivo }}</p>
+        {% if item.estado in ('PROGRAMADA', 'CONFIRMADA') %}
+        <div class="actions">
+            {% if service.can('create', 'consultas') %}<a href="{{ href('/registros/consultas/nuevo', cita_id=item.cita_id, paciente_id=item.paciente_id, medico_id=item.medico_id, tipo='PROGRAMADA', volver=current) }}">Registrar consulta</a>{% endif %}
+            {% if service.can('workflow', 'reprogramar_cita') %}<a href="{{ href('/citas/' ~ item.cita_id ~ '/reprogramar', volver=current) }}">Reprogramar</a>{% endif %}
+            {% if item.estado == 'PROGRAMADA' and service.can('workflow', 'confirmar_cita') %}<a href="{{ href('/operacion/confirmar_cita', cita_id=item.cita_id, volver=current) }}">Confirmar cita</a>{% endif %}
+            {% if service.can('workflow', 'cancelar_cita') %}<a href="{{ href('/operacion/cancelar_cita', cita_id=item.cita_id, volver=current) }}">Cancelar cita</a>{% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <p><strong>{{ item.fecha.strftime('%d/%m/%Y · %H:%M') }}</strong> · {{ item.motivo }}</p>
+        <details>
+            <summary>Ver notas y mediciones</summary>
+            <p>{{ item.notas or 'Sin notas registradas.' }}</p>
+            <p>Peso {{ item.peso_kg ~ ' kg' if item.peso_kg is not none else '—' }} · Talla {{ item.talla_cm ~ ' cm' if item.talla_cm is not none else '—' }} · Temperatura {{ item.temperatura_c ~ ' °C' if item.temperatura_c is not none else '—' }}</p>
+        </details>
+        <div class="actions">
+            {% if service.can('create', 'consulta_diagnosticos') %}<a href="{{ href('/registros/consulta_diagnosticos/nuevo', consulta_id=item.consulta_id, volver=current) }}">Añadir diagnóstico</a>{% endif %}
+            {% if service.can('create', 'recetas') %}<a href="{{ href('/registros/recetas/nuevo', consulta_id=item.consulta_id, volver=current) }}">Emitir receta</a>{% endif %}
+            {% if service.can('create', 'ordenes_procedimiento') %}<a href="{{ href('/registros/ordenes_procedimiento/nuevo', consulta_id=item.consulta_id, volver=current) }}">Solicitar estudio</a>{% endif %}
+            {% if service.can('create', 'hospitalizaciones') %}<a href="{{ href('/hospitalizacion/ingreso', consulta_id=item.consulta_id, q=item.expediente_clinico, volver=current) }}">Registrar ingreso</a>{% endif %}
+        </div>
+        {% endif %}
+    </article>
+    {% else %}
+    <p class="empty">No encontramos {{ 'citas' if kind == 'citas' else 'consultas' }} con estos filtros.</p>
+    {% endfor %}
+</section>
+{{ pager(result, change) }}
+{% endblock %}

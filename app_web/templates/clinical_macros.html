@@ -1,0 +1,32 @@
+{% macro pager(result, change) %}
+{% if result.total > result.limit %}
+<nav class="pagination" aria-label="Páginas de resultados">
+    {% if result.offset > 0 %}<a href="{{ change(offset=[0, result.offset-result.limit]|max) }}">Anterior</a>{% endif %}
+    <span>{{ result.offset+1 }}–{{ [result.offset + result.limit, result.total]|min }} de {{ result.total }}</span>
+    {% if result.offset + result.limit < result.total %}<a href="{{ change(offset=result.offset+result.limit) }}">Siguiente</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{% macro month_grid(calendar, change) %}
+<section class="card" aria-label="Calendario">
+    <header class="page-heading">
+        <h2>{{ calendar.title|capitalize }}</h2>
+        <div class="actions">
+            <a href="{{ change(mes=calendar.prev) }}">Mes anterior</a>
+            <a href="{{ change(mes=calendar.next) }}">Mes siguiente</a>
+        </div>
+    </header>
+    <table class="calendar-table">
+        <thead><tr>{% for name in ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for week in calendar.weeks %}<tr>
+            {% for day, total in week %}<td>{% if day %}
+                <a class="{% if total %}pill{% endif %}" href="{{ change(dia=day.isoformat(), offset='') }}"
+                   aria-label="{{ day.strftime('%d/%m/%Y') }}, {{ total }} registros"
+                   {% if day == calendar.selected %}aria-current="date"{% endif %}>{{ day.day }}{% if total %} <strong>· {{ total }}</strong>{% endif %}</a>
+            {% endif %}</td>{% endfor %}
+        </tr>{% endfor %}</tbody>
+    </table>
+    {% if calendar.selected %}<a href="{{ change(dia='', offset='') }}">Quitar el filtro de día</a>{% endif %}
+</section>
+{% endmacro %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+    <div><a href="/cobros">Volver a cobros</a><h1>{{ title }}</h1><a href="/pacientes/{{ invoice.paciente_id }}">{{ invoice.paciente }}</a> · {{ invoice.expediente_clinico }}</div>
+    <div class="actions">
+        <span class="pill">{{ invoice.estado|capitalize }}</span>
+        <a class="button secondary" href="/cobros/{{ invoice.factura_id }}/imprimir">Factura para imprimir</a>
+    </div>
+</header>
+<section class="section card" aria-label="Resumen">
+    <dl class="summary-list">
+        <div><dt>Total</dt><dd>{{ money(invoice.total) }}</dd></div>
+        <div><dt>Pagado</dt><dd>{{ money(invoice.pagado) }}</dd></div>
+        <div><dt>Saldo</dt><dd>{{ money(invoice.saldo) }}</dd></div>
+    </dl>
+    {% if actions.emit %}
+    <form method="post" action="/cobros/{{ invoice.factura_id }}/emit">
+        {{ guard() }}
+        <button>Emitir factura</button>
+    </form>
+    {% endif %}
+    {% if actions.pay %}
+    <details id="registrar-pago" {% if opened == 'pay' %}open{% endif %}>
+        <summary>Registrar pago</summary>
+        <form method="post" action="/cobros/{{ invoice.factura_id }}/pay" class="form-grid">
+            {{ guard() }}
+            <label>Importe <input name="monto" inputmode="decimal" maxlength="18" required value="{{ values.get('monto', invoice.saldo) }}"></label>
+            <label>Método
+                <select name="metodo">{% for method in methods %}<option value="{{ method }}" {% if values.get('metodo') == method %}selected{% endif %}>{{ method|capitalize }}</option>{% endfor %}</select>
+            </label>
+            <label>Referencia (opcional) <input name="referencia" maxlength="80" value="{{ values.get('referencia', '') }}"></label>
+            <div class="actions"><button>Guardar pago</button></div>
+        </form>
+    </details>
+    {% endif %}
+</section>
+<section class="section" id="conceptos" data-tour="invoice-lines">
+    <h2>Conceptos de la factura</h2>
+    {% if actions.line %}
+    <details {% if opened == 'line' %}open{% endif %}>
+        <summary>Agregar concepto</summary>
+        <form method="post" action="/cobros/{{ invoice.factura_id }}/line" class="form-grid">
+            {{ guard() }}
+            <label>Descripción <input name="descripcion" required maxlength="250" value="{{ values.get('descripcion', '') }}"></label>
+            <label>Cantidad <input name="cantidad" inputmode="decimal" required value="{{ values.get('cantidad', '1') }}"></label>
+            <label>Precio unitario <input name="precio_unitario" inputmode="decimal" required value="{{ values.get('precio_unitario', '') }}"></label>
+            <div class="actions"><button>Agregar concepto</button></div>
+        </form>
+    </details>
+    <details {% if opened == 'line' and values.get('medicamento_id') %}open{% endif %}>
+        <summary>Agregar medicamento</summary>
+        <form method="post" action="/cobros/{{ invoice.factura_id }}/line" class="form-grid">
+            {{ guard() }}
+            <div data-lookup="/cobros/medicamentos">
+                <label for="billing-medicine">Medicamento</label>
+                <input id="billing-medicine" type="search" placeholder="Nombre o código" autocomplete="off" data-query required>
+                <input name="medicamento_id" data-value type="hidden">
+                <div data-results></div>
+            </div>
+            <label>Cantidad <input name="cantidad" inputmode="decimal" required value="{{ values.get('cantidad', '1') }}"></label>
+            <label>Precio unitario <input name="precio_unitario" inputmode="decimal" required value="{{ values.get('precio_unitario', '') }}"></label>
+            <div class="actions"><button>Agregar medicamento</button></div>
+        </form>
+    </details>
+    {% endif %}
+    {% if invoice.lines %}
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th scope="col">Concepto</th><th scope="col">Cantidad</th><th scope="col">Precio unitario</th><th scope="col">Descuento</th><th scope="col">Importe</th>{% if actions.remove %}<th scope="col">Acción</th>{% endif %}</tr></thead>
+            <tbody>
+            {% for line in invoice.lines %}
+            <tr>
+                <td>{{ line.descripcion }}</td><td>{{ line.cantidad }}</td><td>{{ money(line.precio_unitario) }}</td>
+                <td>{{ money(line.descuento) }}</td><td>{{ money(line.importe) }}</td>
+                {% if actions.remove %}
+                <td><details><summary>Quitar</summary>
+                    <form method="post" action="/cobros/{{ invoice.factura_id }}/remove">
+                        {{ guard() }}<input type="hidden" name="renglon" value="{{ line.renglon }}">
+                        <label><input required type="checkbox" name="confirmar" value="1"> Quitar este concepto</label>
+                        <button>Confirmar</button>
+                    </form>
+                </details></td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="empty">La factura aún no tiene conceptos.</p>{% endif %}
+</section>
+<section class="section" data-tour="payment-history">
+    <h2>Historial de pagos</h2>
+    {% if invoice.payments %}
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Método</th><th scope="col">Importe</th><th scope="col">Referencia</th><th scope="col">Comprobante</th></tr></thead>
+            <tbody>{% for payment in invoice.payments %}<tr>
+                <td>{{ payment.fecha }}</td><td>{{ payment.metodo|capitalize }}</td><td>{{ money(payment.monto) }}</td>
+                <td>{{ payment.referencia or '—' }}</td>
+                <td><a href="/cobros/{{ invoice.factura_id }}/imprimir?pago={{ payment.pago_id }}">Abrir ticket</a></td>
+            </tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    {% else %}<p class="empty">No hay pagos registrados.</p>{% endif %}
+</section>
+{% if actions.cancel %}
+<section class="section">
+    <details {% if opened == 'cancel' %}open{% endif %}><summary>Anular esta factura</summary>
+        <form method="post" action="/cobros/{{ invoice.factura_id }}/cancel">
+            {{ guard() }}
+            <label><input required type="checkbox" name="confirmar" value="1"> Confirmo que quiero anular la factura {{ invoice.folio }}</label>
+            <button>Anular factura</button>
+        </form>
+    </details>
+</section>
+{% endif %}
+{% endblock %}

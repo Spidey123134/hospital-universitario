@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<form method="post" class="card fields" data-dirty>
+  {{ guard() }}
+  {% for field in fields %}
+  {% set name=field.name %}{% set kind=field.data_type %}
+  <label class="{% if kind=='text' or kind=='longtext' %}wide{% endif %}">
+    {{ field.caption }}{% if field.required %} <span aria-label="obligatorio">*</span>{% endif %}
+    {% if field.reference %}
+    <div class="lookup" data-lookup="{{ field.endpoint }}">
+      <input data-query type="text" autocomplete="off" maxlength="200" value="{{ field.selected_label }}" aria-label="{{ field.caption }}" {% if field.required %}required{% endif %}>
+      <input data-value type="hidden" name="{{ name }}" value="{{ field.value }}">
+      <div data-results class="lookup-results"></div>
+    </div>
+    {% elif field.enum_values %}
+    <select name="{{ name }}" {% if field.required %}required{% endif %}>
+      <option value="">Seleccionar</option>
+      {% for option in field.enum_values %}<option value="{{ option }}" {% if field.value==option %}selected{% endif %}>{{ option|replace('_',' ')|capitalize }}</option>{% endfor %}
+    </select>
+    {% elif kind in ('text','longtext','mediumtext') and not field.type %}
+    <textarea name="{{ name }}" rows="4" {% if field.required %} required{% endif %}>{{ field.value }}</textarea>
+    {% else %}
+    <input name="{{ name }}" value="{{ field.value }}" type="{{ 'datetime-local' if kind in ('datetime','timestamp') else 'date' if kind=='date' else 'time' if kind=='time' else 'number' if kind in ('int','smallint','bigint','tinyint','decimal') else 'email' if name=='email' else 'text' }}"
+       {% if kind=='decimal' %}step="any"{% elif kind in ('datetime','timestamp','time') %}step="1"{% endif %}
+       {% if field.max_length %}maxlength="{{ field.max_length }}"{% endif %}{% if field.required %} required{% endif %}>
+    {% endif %}
+  </label>
+  {% endfor %}
+  {% if confirm %}<label class="wide"><input type="checkbox" name="confirmacion" value="1" required> Confirmo esta operación</label>{% endif %}
+  <div class="actions wide"><button class="button">Guardar</button><a href="{{ back }}">Cancelar</a></div>
+</form>
+{% endblock %}

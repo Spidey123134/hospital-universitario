@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><div><a href="/administracion">Volver a administración</a><h1>Historial de cambios</h1></div></header>
+<section class="section card">
+    {% if state.enabled %}
+    <p><span class="pill">Activo</span> Se registran cambios en {{ state.operational_tables }} tablas.</p>
+    {% else %}
+    <p>{{ 'El historial necesita completarse.' if state.needs_refresh else 'El historial todavía no está activo.' }} Los cambios anteriores a la activación quedan fuera.</p>
+    <form method="post" action="/administracion/auditoria/activar">
+        {{ guard() }}
+        <label><input name="confirmar" value="1" type="checkbox" required> Activar el registro de cambios en esta base</label>
+        <button>{{ 'Completar historial' if state.needs_refresh else 'Activar historial' }}</button>
+    </form>
+    {% endif %}
+</section>
+{% if state.table_exists %}
+<section class="section">
+    <form class="search-box" method="get" action="/administracion/auditoria">
+        <label for="audit-entity">Tipo de registro</label>
+        <select name="entidad" id="audit-entity"><option value="">Todos</option>{% for row in tables %}<option value="{{ row.name }}" {% if row.name == selected %}selected{% endif %}>{{ row.label }}</option>{% endfor %}</select>
+        <button>Aplicar filtro</button>
+    </form>
+    {% if entries %}
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Fecha (UTC)</th><th scope="col">Usuario</th><th scope="col">Registro</th><th scope="col">Cambio</th><th scope="col">Detalle</th></tr></thead>
+        <tbody>{% for row in entries %}<tr>
+            <td>{{ row.fecha_utc }}</td><td>{{ row.actor_nombre or row.cuenta_mysql }}</td>
+            <td>{{ labels.get(row.entidad, row.entidad.replace('_', ' ')|capitalize) }}</td>
+            <td>{{ {'INSERT':'Alta', 'UPDATE':'Edición', 'DELETE':'Eliminación'}.get(row.operacion, row.operacion) }}</td>
+            <td><details><summary>Ver datos</summary><dl><dt>Clave</dt><dd><pre>{{ row.clave_json|tojson(indent=2) }}</pre></dd><dt>Antes</dt><dd><pre>{{ row.antes|tojson(indent=2) }}</pre></dd><dt>Después</dt><dd><pre>{{ row.despues|tojson(indent=2) }}</pre></dd></dl></details></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="empty">No hay cambios para ese filtro.</p>{% endif %}
+    <nav class="pagination" aria-label="Páginas del historial">
+        {% if offset %}<a href="?entidad={{ selected|urlencode }}&offset={{ [0,offset-limit]|max }}">Anterior</a>{% endif %}
+        {% if entries|length == limit %}<a href="?entidad={{ selected|urlencode }}&offset={{ offset+limit }}">Siguiente</a>{% endif %}
+    </nav>
+</section>
+{% endif %}
+{% endblock %}

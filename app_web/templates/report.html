@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<form class="card actions" role="search" method="get"><label>Buscar <input name="q" maxlength="200" value="{{ q }}"></label><button class="button">Buscar</button>
+<a href="{{ request.url.include_query_params(exportar=1) }}">Exportar página a CSV</a></form>
+{% if result.rows %}<div class="table-wrap"><table><thead><tr>{% for col in result.columns %}<th>{{ label(col) }}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in result.rows %}<tr>{% for col in result.columns %}<td>{{ display(row.get(col)) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+{% set offset=result.offset %}{% set size=result.limit %}{% set total=result.total %}{% include "pager.html" %}
+{% else %}<p>No hay resultados.</p>{% endif %}
+{% endblock %}

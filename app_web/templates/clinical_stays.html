@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% from 'clinical_macros.html' import pager, month_grid %}
+{% block content %}
+<header class="page-heading">
+    <h1>{{ title }}</h1>
+    {% if service.can('create', 'hospitalizaciones') and not nursing %}
+    <a class="button" href="{{ href('/hospitalizacion/ingreso', volver=current) }}">Registrar ingreso</a>
+    {% elif nursing and service.can('create', 'notas_enfermeria') %}
+    <a class="button" href="{{ href('/registros/notas_enfermeria/nuevo', volver=current) }}">Registrar nota</a>
+    {% endif %}
+</header>
+<div class="actions" aria-label="Vistas del área">
+    {% for key, label in [('estancias', 'Internados'), ('camas', 'Camas y camillas'), ('notas', 'Notas de enfermería')] if nursing or key != 'notas' %}
+    <a class="button secondary" href="{{ href(request.url.path, ver=key) }}"{% if ver == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    {% if not nursing %}<a class="button secondary" href="{{ href(request.url.path, ver='salidas', mes=month) }}"{% if ver == 'salidas' %} aria-current="page"{% endif %}>Salidas previstas</a>{% endif %}
+</div>
+<form method="get" class="filters" role="search" aria-label="Buscar en {{ title|lower }}">
+    <input type="hidden" name="ver" value="{{ ver }}">
+    {% if calendar %}<input type="hidden" name="mes" value="{{ calendar.month }}">{% endif %}
+    <label>{{ 'Habitación, cama o paciente' if ver == 'camas' else 'Buscar nota' if ver == 'notas' else 'Paciente, expediente o cama' }}
+        <input type="search" name="q" value="{{ q }}" maxlength="200">
+    </label>
+    {% if labels %}
+    <label>Mostrar
+        <select name="estado">
+            {% if ver == 'salidas' %}<option value="">Todas las estancias abiertas</option>{% elif ver == 'camas' %}<option value="">Todas</option>{% endif %}
+            {% for value, label in labels.items() %}<option value="{{ value }}"{% if estado == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+    {% endif %}
+    {% if ver == 'salidas' and planning %}<label>Fecha prevista <input type="date" name="dia" value="{{ dia }}"></label>{% endif %}
+    <button type="submit">Buscar</button>
+</form>
+{% if calendar %}{{ month_grid(calendar, change) }}{% endif %}
+{% if not planning and ver == 'salidas' %}<p>La planificación de salidas aún no está habilitada en esta base.</p>{% endif %}
+{% if ver == 'camas' %}
+<div class="table-wrapper"><table>
+    <thead><tr><th scope="col">Cama</th><th scope="col">Ubicación</th><th scope="col">Disponibilidad</th><th scope="col">Paciente</th></tr></thead>
+    <tbody>
+    {% for item in result.rows %}
+    <tr><td><strong>{{ item.camilla }}</strong></td><td>{{ item.habitacion }} · {{ item.edificio }} · {{ item.departamento }}</td>
+        <td><span class="pill">{{ item.disponibilidad.replace('_', ' ')|capitalize }}</span></td>
+        <td>{% if item.paciente and service.can('read', 'patient_record') %}<a href="/pacientes/{{ item.paciente_id }}">{{ item.paciente }}</a>{% else %}{{ item.paciente or '—' }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4">No encontramos camas con estos filtros.</td></tr>{% endfor %}
+    </tbody>
+</table></div>
+{% elif ver == 'notas' %}
+{% for item in result.rows %}
+<article class="card">
+    <h2><a href="/pacientes/{{ item.paciente_id }}">{{ item.paciente }}</a></h2>
+    <p>{{ item.expediente_clinico }} · {{ item.fecha.strftime('%d/%m/%Y · %H:%M') }}</p>
+    <p>{{ item.observacion }}</p>
+</article>
+{% else %}<p class="empty">No encontramos notas con estos filtros.</p>{% endfor %}
+{% else %}
+<section aria-label="Estancias" data-tour="hospital-stays">
+{% for item in result.rows %}
+<article class="card">
+    <div class="page-heading">
+        <div>
+            <h2>{% if service.can('read', 'patient_record') %}<a href="/pacientes/{{ item.paciente_id }}">{{ item.paciente }}</a>{% else %}{{ item.paciente }}{% endif %}</h2>
+            <p>{{ item.expediente_clinico }} · {{ item.medico }}</p>
+        </div>
+        <span class="pill">{{ 'Alta confirmada' if item.fecha_alta else 'Internado' }}</span>
+    </div>
+    <p><strong>Ingreso</strong> {{ item.fecha_ingreso.strftime('%d/%m/%Y · %H:%M') }} · <strong>Cama</strong> {{ item.camilla or 'Sin cama asignada' }}{% if item.habitacion %} · Habitación {{ item.habitacion }}{% endif %}</p>
+    {% if item.fecha_alta %}<p><strong>Alta</strong> {{ item.fecha_alta.strftime('%d/%m/%Y · %H:%M') }}</p>
+    {% elif planning %}<p><strong>Salida prevista</strong> {{ item.fecha_prevista_alta.strftime('%d/%m/%Y · %H:%M') if item.fecha_prevista_alta else 'Sin fecha' }}</p>{% endif %}
+    <div class="actions">
+        {% if not item.fecha_alta %}
+            {% if planning and service.can('plan_discharge') and not nursing %}<a href="/hospitalizacion/{{ item.hospitalizacion_id }}/salida">Programar salida</a>{% endif %}
+            {% if service.can('workflow', 'asignar_camilla') %}<a href="{{ href('/operacion/asignar_camilla', hospitalizacion_id=item.hospitalizacion_id, volver=current) }}">{{ 'Trasladar cama' if item.camilla else 'Asignar cama' }}</a>{% endif %}
+            {% if service.can('workflow', 'alta_hospitalaria') and not nursing %}<a href="{{ href('/operacion/alta_hospitalaria', hospitalizacion_id=item.hospitalizacion_id, volver=current) }}">Confirmar alta</a>{% endif %}
+        {% endif %}
+        {% if nursing and service.can('create', 'notas_enfermeria') %}<a href="{{ href('/registros/notas_enfermeria/nuevo', hospitalizacion_id=item.hospitalizacion_id, volver=current) }}">Añadir nota</a>{% endif %}
+    </div>
+</article>
+{% else %}<p class="empty">No encontramos estancias con estos filtros.</p>{% endfor %}
+</section>
+{% endif %}
+{{ pager(result, change) }}
+{% endblock %}

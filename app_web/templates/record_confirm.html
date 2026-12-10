@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<form method="post" class="card fields">
+{{ guard() }}
+<p>{{ 'Se conservará el historial.' if deactivate else 'El registro se eliminará si no está vinculado con otros datos.' }}</p>
+<div class="actions"><button class="button">{{ 'Desactivar' if deactivate else 'Eliminar' }}</button><a href="{{ back }}">Volver</a></div>
+</form>
+{% endblock %}

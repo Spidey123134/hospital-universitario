@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% from 'clinical_macros.html' import pager %}
+{% block content %}
+<header class="page-heading">
+    <h1>Farmacia</h1>
+    {% if service.can('workflow', 'registrar_movimiento') %}<a class="button" href="{{ href('/operacion/registrar_movimiento', volver=current) }}">Registrar movimiento</a>{% endif %}
+</header>
+<div class="actions" aria-label="Vistas de Farmacia" data-tour="pharmacy-sections">
+    {% if service.can('read', 'report:pendientes') %}<a class="button secondary" href="/farmacia?ver=pendientes"{% if ver == 'pendientes' %} aria-current="page"{% endif %}>Recetas pendientes</a>{% endif %}
+    <a class="button secondary" href="/farmacia?ver=stock"{% if ver == 'stock' %} aria-current="page"{% endif %}>Medicamentos</a>
+    {% if service.can('read', 'lotes_medicamento') %}<a href="/registros/lotes_medicamento">Lotes</a>{% endif %}
+    {% if service.can('read', 'proveedores') %}<a href="/registros/proveedores">Proveedores</a>{% endif %}
+    {% if service.can('read', 'dispensaciones') %}<a href="/registros/dispensaciones">Historial de entregas</a>{% endif %}
+    {% if service.can('read', 'movimientos_inventario') %}<a href="/registros/movimientos_inventario">Movimientos</a>{% endif %}
+</div>
+<form method="get" class="filters" role="search">
+    <input type="hidden" name="ver" value="{{ ver }}">
+    <label>{{ 'Paciente o medicamento' if ver == 'pendientes' else 'Medicamento o clave' }} <input type="search" name="q" value="{{ q }}" maxlength="200"></label>
+    <button type="submit">Buscar</button>
+</form>
+{% if ver == 'stock' and service.can('create', 'medicamentos') %}<p><a href="{{ href('/registros/medicamentos/nuevo', volver=current) }}">Agregar medicamento</a> · <a href="/registros/medicamentos">Editar catálogo</a></p>{% endif %}
+<div class="table-wrapper" data-tour="pharmacy-list"><table>
+    {% if ver == 'pendientes' %}
+    <thead><tr><th scope="col">Receta</th><th scope="col">Paciente</th><th scope="col">Medicamento</th><th scope="col">Cantidad</th>{% if service.can('workflow', 'dispensar') %}<th scope="col">Entrega</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for item in result.rows %}
+    <tr>
+        <td>{{ item.receta_id }}</td>
+        <td>{{ item.paciente }}{% if item.expediente_clinico %}<br><small>{{ item.expediente_clinico }}</small>{% endif %}</td>
+        <td><strong>{{ item.medicamento }}</strong><br><small>{{ item.concentracion }}</small></td>
+        <td><strong>{{ item.cantidad_pendiente }} pendientes</strong><br><small>{{ item.cantidad_entregada }} entregadas de {{ item.cantidad_prescrita }}</small></td>
+        {% if service.can('workflow', 'dispensar') %}<td><a href="/farmacia/recetas/{{ item.receta_id }}/{{ item.renglon }}/entregar">Entregar</a></td>{% endif %}
+    </tr>
+    {% else %}<tr><td colspan="5">No hay recetas pendientes con estos filtros.</td></tr>{% endfor %}
+    </tbody>
+    {% else %}
+    <thead>
+    <tr><th scope="col">Medicamento</th><th scope="col">Concentración</th><th scope="col">Presentación</th>
+        {% if service.can('read', 'report:stock') %}<th scope="col">Existencias vigentes</th><th scope="col">Existencias totales</th>{% endif %}</tr>
+    </thead>
+    <tbody>
+    {% for item in result.rows %}
+    <tr><td><strong>{{ item.principio_activo }}</strong>{% if item.codigo %}<br><small>{{ item.codigo }}</small>{% endif %}</td>
+        <td>{{ item.concentracion }}</td><td>{{ item.presentacion }}</td>
+        {% if service.can('read', 'report:stock') %}<td>{{ item.stock_vigente }}</td><td>{{ item.stock_total }}</td>{% endif %}</tr>
+    {% else %}<tr><td colspan="5">No encontramos medicamentos con estos filtros.</td></tr>{% endfor %}
+    </tbody>
+    {% endif %}
+</table></div>
+{{ pager(result, change) }}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block content %}
+<p><a href="/hospitalizacion?ver=salidas">← Salidas previstas</a></p>
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<h2>{{ stay.paciente }}</h2>
+<p>Ingresó el {{ stay.fecha_ingreso.strftime('%d/%m/%Y a las %H:%M') }}.</p>
+<form method="post" class="card form-stack" data-unsaved>
+    {{ guard() }}
+    <div>
+        <label for="fecha-prevista">Fecha y hora previstas
+            <input id="fecha-prevista" type="datetime-local" name="fecha_prevista_alta" value="{{ planned }}" step="60"
+                   aria-describedby="fecha-aclaracion{% if form_error %} fecha-error{% endif %}"{% if form_error %} aria-invalid="true"{% endif %}>
+        </label>
+        <small id="fecha-aclaracion">Déjala vacía para quitar la fecha. El alta se confirma por separado.</small>
+        {% if form_error %}<small id="fecha-error" class="field-error" role="alert">{{ form_error }}</small>{% endif %}
+    </div>
+    <div class="actions"><button type="submit">Guardar fecha</button><a href="/hospitalizacion?ver=salidas">Cancelar</a></div>
+</form>
+{% endblock %}

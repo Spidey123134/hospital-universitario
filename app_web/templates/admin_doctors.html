@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+    <div><a href="/administracion">Volver a administración</a><h1>Médicos</h1></div>
+    {% if can_create %}<a class="button" href="/administracion/medicos/nuevo">Registrar médico</a>{% endif %}
+</header>
+<section class="section">
+    <form class="search-box" action="/administracion/medicos" method="get" role="search">
+        <label for="doctor-search">Nombre, cédula o especialidad</label>
+        <input id="doctor-search" name="q" type="search" maxlength="200" value="{{ q }}">
+        <label for="doctor-state">Estado</label>
+        <select id="doctor-state" name="activo">
+            {% for value, label in [('', 'Todos'), ('1', 'Activos'), ('0', 'Inactivos')] %}<option value="{{ value }}" {% if active == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button>Buscar</button>
+    </form>
+    {% if data.rows %}
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Nombre</th><th scope="col">Cédula</th><th scope="col">Especialidades</th><th scope="col">Departamento</th><th scope="col">Estado</th></tr></thead>
+        <tbody>{% for row in data.rows %}<tr>
+            <td>{{ row.nombre_completo }}</td><td>{{ row.cedula_profesional }}</td><td>{{ row.especialidades or '—' }}</td><td>{{ row.departamento }}</td>
+            <td><span class="pill">{{ 'Activo' if row.activo else 'Inactivo' }}</span></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    <nav class="pagination" aria-label="Páginas de médicos">
+        {% if data.offset %}<a href="?q={{ q|urlencode }}&activo={{ active }}&offset={{ [0, data.offset-data.limit]|max }}">Anterior</a>{% endif %}
+        <span>{{ data.offset+1 }}–{{ data.offset+(data.rows|length) }} de {{ data.total }}</span>
+        {% if data.offset+(data.rows|length) < data.total %}<a href="?q={{ q|urlencode }}&activo={{ active }}&offset={{ data.offset+data.limit }}">Siguiente</a>{% endif %}
+    </nav>
+    {% else %}<p class="empty">No se encontraron médicos.</p>{% endif %}
+</section>
+{% endblock %}

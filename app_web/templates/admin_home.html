@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>Administración</h1></header>
+<section class="section" data-tour="admin-tools" aria-label="Configuración y equipo">
+    <ul class="shortcut-grid">
+        <li><a href="/administracion/medicos"><span><strong>Médicos</strong><small>Directorio, cédulas y especialidades</small></span><span aria-hidden="true">›</span></a></li>
+        <li><a href="/registros/personal"><span><strong>Personal</strong><small>Datos de contacto y puestos</small></span><span aria-hidden="true">›</span></a></li>
+        <li><a href="/administracion/usuarios"><span><strong>Usuarios y roles</strong><small>Cuentas y permisos</small></span><span aria-hidden="true">›</span></a></li>
+        <li><a href="/administracion/auditoria"><span><strong>Historial de cambios</strong><small>Auditoría de registros</small></span><span aria-hidden="true">›</span></a></li>
+        <li><a href="/administracion/respaldos"><span><strong>Respaldos</strong><small>Descargar o restaurar una copia</small></span><span aria-hidden="true">›</span></a></li>
+    </ul>
+</section>
+<section class="section">
+    <h2>Catálogos y registros avanzados</h2>
+    {% for group in groups %}
+    <details><summary>{{ group }}</summary>
+        <ul class="link-list">
+            {% for entry in tables if entry.module == group %}
+            <li><a href="/registros/{{ entry.name }}">{{ entry.label }}</a></li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endfor %}
+    <details><summary>Informes del hospital</summary>
+        <ul class="link-list">{% for name, label in reports %}<li><a href="/informes/{{ name }}">{{ label }}</a></li>{% endfor %}</ul>
+    </details>
+</section>
+{% endblock %}

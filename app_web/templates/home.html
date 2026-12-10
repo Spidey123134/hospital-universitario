@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-heading">
+    <h1>{{ title }}</h1>
+</header>
+{% set access = nav|map(attribute='href')|list %}
+{% if '/pacientes' in access %}
+<section class="home-search" aria-labelledby="home-search-title" data-tour="home-search">
+    <h2 id="home-search-title">Encontrar un paciente</h2>
+    <form action="/pacientes" method="get" role="search" class="search-box">
+        <label class="visually-hidden" for="home-patient">Nombre o expediente</label>
+        <input type="search" id="home-patient" name="q" placeholder="Nombre o número de expediente" maxlength="120">
+        <button type="submit">Buscar</button>
+    </form>
+</section>
+{% endif %}
+{% set tasks = [('/citas', 'Citas', 'Revisar la agenda y los próximos horarios.'),
+                ('/atencion', 'Atención médica', 'Consultar atenciones, diagnósticos y recetas.'),
+                ('/hospitalizacion', 'Hospitalización', 'Revisar internados, salidas y camas.'),
+                ('/enfermeria', 'Enfermería', 'Consultar las estancias y las notas del equipo.'),
+                ('/farmacia', 'Farmacia', 'Consultar medicamentos y preparar entregas.'),
+                ('/laboratorio', 'Laboratorio', 'Revisar órdenes y resultados.'),
+                ('/cobros', 'Cobros', 'Buscar facturas, revisar saldos y registrar pagos.')] %}
+{% set visible_tasks = tasks|selectattr('0', 'in', access)|list %}
+{% if visible_tasks %}
+<section class="home-tasks" aria-labelledby="work-title">
+    <h2 id="work-title">Accesos de trabajo</h2>
+    <ul class="shortcut-grid">
+        {% for href, label, description in visible_tasks[:3] %}
+        <li><a href="{{ href }}"><span><strong>{{ label }}</strong><small>{{ description }}</small></span><span class="shortcut-arrow" aria-hidden="true">›</span></a></li>
+        {% endfor %}
+    </ul>
+</section>
+{% elif '/administracion' in access %}
+<p><a class="button" href="/administracion">Abrir administración</a></p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<div class="actions"><a href="{{ back }}">Volver</a>
+{% for title, target, key, id in relations %}<a class="button secondary" href="/registros/{{ target }}/nuevo?{{ key }}={{ id }}&volver={{ self_url|urlencode }}">{{ title }}</a>{% endfor %}
+{% if can_edit %}<a class="button secondary" href="/registros/{{ table }}/editar?{{ key_query }}">Editar</a>{% endif %}
+{% if can_remove %}<a href="/registros/{{ table }}/eliminar?{{ key_query }}">Eliminar o desactivar</a>{% endif %}
+</div>
+<section class="card"><dl class="facts">{% for name, value in item.items() %}<div><dt>{{ label(name) }}</dt><dd>{{ display(value) }}</dd></div>{% endfor %}</dl></section>
+{% endblock %}

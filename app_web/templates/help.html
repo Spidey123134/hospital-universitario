@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<section class="section help-tour" id="recorrido">
+    <div><h2>Recorrido de exposición</h2><p>Presenta las áreas y acciones disponibles en tu sesión.</p></div>
+    <button type="button" data-tour-start>Iniciar recorrido</button>
+</section>
+<section class="section" aria-labelledby="faq-title">
+    <h2 id="faq-title">Preguntas frecuentes</h2>
+    <div class="faq-list">
+        {% set paths = nav|map(attribute='href')|list %}
+        <details><summary>¿Dónde veo qué puedo hacer con mi cuenta?</summary><p>El menú muestra las áreas disponibles. Dentro de cada área verás las acciones que puede realizar tu cuenta.</p></details>
+        <details><summary>¿Cómo cambio mi contraseña?</summary><p>Pulsa tu nombre en la parte superior. Escribe tu contraseña actual y confirma la nueva.</p></details>
+        {% if '/pacientes' in paths %}
+        <details><summary>¿Cómo abro el expediente de un paciente?</summary><p>Busca por nombre o número de expediente en <a href="/pacientes">Pacientes</a> y pulsa el nombre de la persona. Desde ahí puedes abrir las secciones disponibles para tu cuenta.</p></details>
+        <details><summary>¿Cómo combino diagnóstico, edad, pago y cita?</summary>
+            <p>Abre Filtros avanzados en Pacientes. Completa los criterios disponibles para tu perfil y pulsa Buscar. Cada resultado debe cumplir todos los criterios que elegiste.</p>
+            {% if '/atencion' in paths and '/cobros' in paths and '/citas' in paths %}
+            <p><a href="/pacientes?diagnosis=DEMO-04&amp;min_age=50&amp;max_age=59&amp;payment=pagada&amp;appointment=pendiente">Probar el caso de exposición</a>. Si tu instalación usa el código DX-004, <a href="/pacientes?diagnosis=DX-004&amp;min_age=50&amp;max_age=59&amp;payment=pagada&amp;appointment=pendiente">prueba ese código</a>.</p>
+            {% endif %}
+        </details>
+        <details><summary>¿Por qué mi perfil Médico muestra solo algunos pacientes?</summary><p>La aplicación muestra a los pacientes que tienen contigo una cita sin cancelar, una consulta registrada o una estancia hospitalaria a tu cargo.</p></details>
+        {% endif %}
+        {% if '/citas' in paths %}
+        <details><summary>¿Cómo encuentro las citas de un paciente?</summary><p>Escribe su nombre o expediente en <a href="/citas">Citas</a>. Si ya tienes abierto su expediente, usa el enlace de su sección de citas.</p></details>
+        <details><summary>¿Cómo cambio o cancelo una cita?</summary><p>Busca la cita en <a href="/citas">Citas</a>. Las citas pendientes muestran las acciones que tu cuenta puede usar. Al reprogramar se conserva la duración y se comprueba la disponibilidad.</p></details>
+        {% endif %}
+        {% if '/cobros' in paths %}
+        <details><summary>¿Cómo cobro un medicamento?</summary><p>Abre una factura en <a href="/cobros">Cobros</a>. Si está abierta y tienes permiso, usa Agregar medicamento. Completa cantidad y precio. Emite la factura para registrar el pago.</p></details>
+        <details><summary>¿Cómo imprimo un comprobante?</summary><p>Abre la factura en <a href="/cobros">Cobros</a>. Desde el historial abre el comprobante del pago y usa la función de impresión del navegador.</p></details>
+        {% endif %}
+        {% if '/hospitalizacion' in paths %}
+        <details><summary>¿Dónde consulto las camas?</summary><p>Abre <a href="/hospitalizacion?ver=camas">Camas y camillas</a>. Cambia el estado para ver las disponibles, ocupadas o en mantenimiento.</p></details>
+        <details><summary>¿Qué diferencia hay entre planear una salida y confirmar el alta?</summary><p>La fecha prevista sirve para organizar al equipo. El alta registra que la persona ya salió y libera la cama.</p></details>
+        {% endif %}
+        {% if '/laboratorio' in paths %}
+        <details><summary>¿Dónde busco un estudio solicitado?</summary><p>Consulta <a href="/laboratorio">Laboratorio</a>. Las órdenes pendientes permiten revisar lo que falta por atender.</p></details>
+        <details><summary>¿Cómo registro un resultado de laboratorio?</summary><p>Busca la orden solicitada. Cuando tengas autorización y la orden acepte un informe, aparecerá Registrar resultado.</p></details>
+        {% endif %}
+        {% if '/farmacia' in paths %}
+        <details><summary>¿Dónde reviso las existencias y lo pendiente de entregar?</summary><p>Abre <a href="/farmacia?ver=stock">Medicamentos</a> para buscar existencias. Usa <a href="/farmacia?ver=pendientes">Recetas pendientes</a> para ver lo que falta por entregar.</p></details>
+        {% endif %}
+        {% if '/administracion' in paths %}
+        <details><summary>¿Dónde está la lista de médicos?</summary><p>Abre <a href="/administracion/medicos">Médicos</a> para consultar el directorio por nombre, cédula o especialidad.</p></details>
+        <details><summary>¿Cómo creo una cuenta para el personal?</summary><p>Abre <a href="/administracion/usuarios">Usuarios y roles</a>. Pulsa Crear cuenta, elige la persona, escribe sus datos y marca los roles que corresponden a su trabajo.</p></details>
+        {% endif %}
+        <details><summary>¿Dónde encuentro los informes y catálogos de mi área?</summary><p>Abre <a href="/registros">Informes y catálogos disponibles</a> para ver los que permite tu cuenta.</p></details>
+    </div>
+</section>
+{% endblock %}

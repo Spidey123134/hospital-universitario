@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<p><a href="{{ previous }}">Volver a la sección</a></p>
+<form class="card actions" role="search" method="get"><label>Buscar <input name="q" maxlength="200" value="{{ q }}"></label><button class="button secondary">Buscar</button>
+{% if can_create %}<a class="button" href="/registros/{{ table }}/nuevo">Agregar</a>{% endif %}
+<a href="{{ request.url.include_query_params(exportar=1) }}">Exportar página a CSV</a></form>
+{% if result.rows %}
+<div class="table-wrap"><table><thead><tr>{% for col in columns %}<th>{{ label(col) }}</th>{% endfor %}<th>Registro</th></tr></thead>
+<tbody>{% for row in result.rows %}<tr>{% for col in columns %}<td>{{ display(row.get(col)) }}</td>{% endfor %}<td><a href="/registros/{{ table }}/ver?{% for key in keys %}{{ key }}={{ row.get(key)|urlencode }}{% if not loop.last %}&{% endif %}{% endfor %}">Ver detalle</a></td></tr>{% endfor %}</tbody></table></div>
+{% set offset=result.offset %}{% set size=result.limit %}{% set total=result.total %}{% include "pager.html" %}
+{% else %}<p>Sin registros para esta búsqueda.</p>{% endif %}
+{% endblock %}

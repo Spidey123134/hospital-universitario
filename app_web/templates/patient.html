@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+{% set person=data.patient %}{% set pid=person.paciente_id %}{% set return_url='/pacientes/' ~ pid %}
+<div class="actions">
+  <a href="{{ back }}">Volver a pacientes</a>
+  {% if can('update','pacientes') %}<a class="button secondary" href="/registros/pacientes/editar?paciente_id={{ pid }}&volver={{ return_url }}">Editar datos</a>{% endif %}
+  {% if person.activo and can('workflow','agendar_cita') %}<a class="button" href="/operacion/agendar_cita?paciente_id={{ pid }}&volver={{ return_url }}">Agendar cita</a>{% endif %}
+  {% if can('read','facturas') %}<a class="button secondary" href="/cobros?paciente_id={{ pid }}">Ver cobros</a>{% endif %}
+  {% if can('create','consultas') and person.activo %}<a class="button secondary" href="/registros/consultas/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Registrar consulta</a>{% endif %}
+</div>
+<section class="card"><h2>Datos del paciente</h2>
+<dl class="facts">
+  {% for field in ['expediente_clinico','fecha_nacimiento','telefono','email','domicilio','sexo','fecha_registro'] %}
+  <div><dt>{{ label(field) }}</dt><dd>{{ display(person[field]) }}</dd></div>{% endfor %}
+  <div><dt>Estado</dt><dd>{{ 'Activo' if person.activo else 'Inactivo' }}</dd></div>
+</dl></section>
+{% set create_actions={'contactos':'contactos_emergencia','polizas':'polizas','alergias':'alergias_paciente'} %}
+{% for key, part in data.sections.items() %}
+<details class="card" {% if key in ('consultas','citas','diagnosticos') %}open{% endif %}>
+  <summary>{{ section_labels[key] }} <span class="pill">{{ part.total }}</span></summary>
+  {% if key in create_actions and can('create',create_actions[key]) %}
+  <p><a href="/registros/{{ create_actions[key] }}/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Agregar {{ section_labels[key]|lower }}</a></p>
+  {% endif %}
+  {% if part.rows %}
+  <div class="table-wrap"><table><thead><tr>{% for col in part.columns if not col.endswith('_id') %}<th>{{ label(col) }}</th>{% endfor %}
+  {% if key in ('consultas','citas','facturas','recetas') %}<th>Acciones</th>{% endif %}</tr></thead>
+  <tbody>{% for row in part.rows %}<tr>
+  {% for col in part.columns if not col.endswith('_id') %}<td>{{ display(row[col]) }}</td>{% endfor %}
+  {% if key == 'consultas' %}<td><a href="/registros/consultas/ver?consulta_id={{ row.consulta_id }}&volver={{ return_url }}">Ver consulta</a></td>
+  {% elif key == 'citas' %}<td><a href="/citas?paciente_id={{ pid }}">Ver citas</a></td>
+  {% elif key == 'facturas' %}<td><a href="/cobros/{{ row.factura_id }}">Ver factura</a></td>
+  {% elif key == 'recetas' %}<td><a href="/registros/recetas/ver?receta_id={{ row.receta_id }}&volver={{ return_url }}">Ver receta</a></td>{% endif %}
+  </tr>{% endfor %}</tbody></table></div>
+  {% if part.truncated %}<p>Se muestran los primeros {{ part.limit }} registros.</p>{% endif %}
+  {% else %}<p>Sin registros.</p>{% endif %}
+</details>
+{% endfor %}
+{% endblock %}

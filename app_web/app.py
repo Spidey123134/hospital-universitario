@@ -1,0 +1,150 @@
+"""Servidor HTTP local y pantallas de inicio de sesión."""
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app_hospital.db import HospitalService, ServiceError
+from app_hospital.help_content import FAQ, SCREEN_GUIDES
+
+from .common import COOKIE, ROOT, GuardedRoute, Sessions, form_values, page, redirect, svc
+
+
+def create_app(settings):
+    app = FastAPI(title='Hospital Universitario', docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.sessions = Sessions()
+    app.state.settings = settings
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
+    app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
+
+    @app.middleware('http')
+    async def session_cookie(request, call_next):
+        if request.url.path.startswith('/static/'):
+            return await call_next(request)
+        cookie = request.cookies.get(COOKIE)
+        request.state.web = app.state.sessions.get(cookie)
+        response = await call_next(request)
+        active = request.state.web
+        if active.token != cookie:
+            response.set_cookie(COOKIE, active.token, httponly=True, samesite='strict',
+                                secure=request.url.scheme == 'https')
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'same-origin'
+        response.headers['Content-Security-Policy'] = (
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        )
+        return response
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handled(request, exc):
+        if exc.status_code == 401:
+            return redirect('/entrar')
+        return page(request, 'message.html', 'No se pudo abrir', status_code=exc.status_code, error=exc.detail)
+
+    @app.exception_handler(ServiceError)
+    async def service_error(request, exc):
+        service = getattr(request.state, 'service', None)
+        if service is not None and service.session is None:
+            app.state.sessions.rotate(request)
+            return redirect('/entrar')
+        return page(request, 'message.html', 'Revisa esta operación', status_code=422, error=str(exc))
+
+    access = APIRouter(route_class=GuardedRoute)
+
+    @access.get('/entrar')
+    def login_screen(request: Request):
+        if request.state.web.identity is not None:
+            return redirect('/')
+        bootstrap = HospitalService(settings).bootstrap_required()
+        return page(request, 'login.html', 'Iniciar sesión', setup=bootstrap)
+
+    @access.post('/entrar')
+    def login(request: Request):
+        if request.state.web.identity is not None:
+            return redirect('/')
+        if not app.state.sessions.login_allowed(request.client.host):
+            return page(request, 'login.html', 'Iniciar sesión', status_code=429,
+                        error='Espera un minuto para volver a intentar.')
+        values = form_values(request)
+        service = HospitalService(settings, require_login=True)
+        try:
+            identity = service.login(values.get('username'), values.get('password'))
+        except ServiceError as error:
+            return page(request, 'login.html', 'Iniciar sesión', error=str(error), status_code=401,
+                        username=values.get('username', ''))
+        app.state.sessions.rotate(request, identity)
+        return redirect('/')
+
+    @access.get('/primera-cuenta')
+    def bootstrap_screen(request: Request):
+        service = HospitalService(settings)
+        if not service.bootstrap_required():
+            return redirect('/entrar')
+        return page(request, 'account_initial.html', 'Configurar superusuario', people=service.bootstrap_options())
+
+    @access.post('/primera-cuenta')
+    def bootstrap(request: Request):
+        values = form_values(request)
+        service = HospitalService(settings, require_login=True)
+        if not service.bootstrap_required():
+            return redirect('/entrar')
+        fields = {name: values.get(name) for name in ('personal_id', 'username', 'password', 'email')}
+        try:
+            if fields['password'] != values.get('confirm'):
+                raise ServiceError('Las contraseñas deben coincidir.')
+            identity = service.bootstrap_superuser(fields)
+        except ServiceError as error:
+            return page(request, 'account_initial.html', 'Configurar superusuario', error=str(error),
+                        people=service.bootstrap_options(), status_code=422)
+        app.state.sessions.rotate(request, identity)
+        return redirect('/')
+
+    @access.post('/salir')
+    def logout(request: Request):
+        app.state.sessions.rotate(request)
+        return redirect('/entrar')
+
+    @access.get('/')
+    def home(request: Request):
+        service = svc(request)
+        return page(request, 'home.html', 'Inicio', patient_search=service.can('read', 'pacientes'))
+
+    @access.get('/ayuda')
+    def help_screen(request: Request):
+        svc(request)
+        return page(request, 'help.html', 'Ayuda', faq=FAQ, screen_guides=SCREEN_GUIDES)
+
+    @access.get('/cuenta')
+    def own_account(request: Request):
+        service = svc(request)
+        return page(request, 'own_account.html', 'Mi cuenta', permissions=service.tables())
+
+    @access.post('/cuenta')
+    def password(request: Request):
+        service = svc(request)
+        if not app.state.sessions.login_allowed(request.client.host):
+            raise HTTPException(429, 'Espera un minuto para volver a intentar.')
+        values = form_values(request)
+        try:
+            if values.get('new_password') != values.get('confirm'):
+                raise ServiceError('Las contraseñas deben coincidir.')
+            service.change_own_password(values.get('current_password'), values.get('new_password'))
+        except ServiceError as error:
+            return page(request, 'own_account.html', 'Mi cuenta', status_code=422,
+                        error=str(error), permissions=service.tables() if service.session else [])
+        new = app.state.sessions.rotate(request)
+        new.message = 'Contraseña actualizada. Inicia sesión nuevamente.'
+        return redirect('/entrar')
+
+    from .patients import router as patients
+    from .records import router as records
+    from .clinical import router as clinical
+    from .admin import router as admin
+    for module in (access, patients, records, clinical, admin):
+        for route in module.routes:
+            if 'POST' in getattr(route, 'methods', ()) and not isinstance(route, GuardedRoute):
+                raise RuntimeError(f'Falta protección de formulario en {route.path}')
+        app.include_router(module)
+    return app

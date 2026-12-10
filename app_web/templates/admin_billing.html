@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+    <h1>Cobros</h1>
+    {% if can_create %}<a class="button" href="/cobros/nueva{% if patient_id %}?paciente_id={{ patient_id }}{% endif %}">Nueva factura</a>{% endif %}
+</header>
+<section class="section" data-tour="billing-list" aria-label="Facturas">
+    <form class="search-box" method="get" action="/cobros" role="search">
+        {% if patient_id %}<input type="hidden" name="paciente_id" value="{{ patient_id }}">{% endif %}
+        <label for="invoice-search">Paciente, expediente o folio</label>
+        <input id="invoice-search" name="q" type="search" value="{{ q }}" maxlength="200">
+        <button>Buscar</button>
+        {% if patient_id or q %}<a href="/cobros">Ver todas</a>{% endif %}
+    </form>
+    {% if data.rows %}
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th scope="col">Folio</th><th scope="col">Paciente</th><th scope="col">Fecha</th><th scope="col">Estado</th><th scope="col">Total</th><th scope="col">Saldo</th></tr></thead>
+            <tbody>
+            {% for row in data.rows %}
+            <tr>
+                <td><a href="/cobros/{{ row.factura_id }}">{{ row.folio }}</a></td>
+                <td>{{ row.paciente }}</td><td>{{ row.fecha }}</td><td><span class="pill">{{ row.estado|capitalize }}</span></td>
+                <td>${{ '%.2f'|format(row.total) }}</td><td>${{ '%.2f'|format(row.saldo) }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <nav class="pagination" aria-label="Páginas de facturas">
+        {% if offset > 0 %}<a href="?q={{ q|urlencode }}&offset={{ [0, offset-limit]|max }}{% if patient_id %}&paciente_id={{ patient_id }}{% endif %}">Anterior</a>{% endif %}
+        <span>{{ offset+1 }}–{{ offset+(data.rows|length) }} de {{ data.total }}</span>
+        {% if offset+(data.rows|length) < data.total %}<a href="?q={{ q|urlencode }}&offset={{ offset+limit }}{% if patient_id %}&paciente_id={{ patient_id }}{% endif %}">Siguiente</a>{% endif %}
+    </nav>
+    {% else %}<p class="empty">No se encontraron facturas.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>Operaciones avanzadas</h1></header>
+<section class="card"><ul class="link-list">{% for item in workflows %}<li><a href="/operacion/{{ item.name }}">{{ item.label }}</a></li>{% else %}<li>Tu perfil no tiene operaciones avanzadas.</li>{% endfor %}</ul></section>
+{% endblock %}

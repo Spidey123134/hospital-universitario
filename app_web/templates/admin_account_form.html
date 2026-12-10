@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><div><a href="/administracion/usuarios">Volver a usuarios</a><h1>{{ title }}</h1></div></header>
+<section class="section card">
+    {% if account %}<p>{{ account.nombre_usuario }} · {{ account.nombre_personal }}</p>{% endif %}
+    <form method="post" action="/administracion/usuarios/{{ account.usuario_id if account else 'nuevo' }}" class="form-grid">
+        {{ guard() }}
+        {% if not account %}
+        <div data-lookup="/administracion/usuarios/personal">
+            <label for="account-person">Persona</label>
+            <input id="account-person" type="search" placeholder="Nombre o número de empleado" autocomplete="off" data-query required>
+            <input name="personal_id" data-value type="hidden">
+            <div data-results></div>
+        </div>
+        <label>Nombre de usuario <input name="nombre_usuario" autocomplete="off" required maxlength="80" value="{{ values.get('nombre_usuario', '') or '' }}"></label>
+        {% endif %}
+        <label>Correo electrónico <input type="email" name="email" maxlength="150" required value="{{ values.get('email', '') or '' }}"></label>
+        <fieldset><legend>Permisos de trabajo</legend>
+            {% for role_id, role, description in options.roles %}
+            <label><input type="checkbox" name="roles" value="{{ role_id }}" {% if (role_id|string) in selected %}checked{% endif %}>
+                {{ 'Superusuario' if role == 'ADMINISTRACION' else role|capitalize }}
+            </label>
+            {% endfor %}
+        </fieldset>
+        <label><input type="checkbox" name="activo" value="1" {% if values.get('activo', 1) in [1, '1'] or not account and not values %}checked{% endif %}> Cuenta activa</label>
+        {% if account %}<details><summary>Cambiar contraseña</summary>{% endif %}
+        <label>Contraseña {{ 'nueva (opcional)' if account else '' }} <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" {% if not account %}required{% endif %}></label>
+        <label>Confirmar contraseña <input type="password" name="confirmation" autocomplete="new-password" minlength="8" maxlength="128" {% if not account %}required{% endif %}></label>
+        {% if account %}</details>{% endif %}
+        <div class="actions"><button>Guardar cuenta</button><a href="/administracion/usuarios">Cancelar</a></div>
+    </form>
+</section>
+{% endblock %}

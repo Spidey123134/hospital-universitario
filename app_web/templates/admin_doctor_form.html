@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><div><a href="/administracion/medicos">Volver a médicos</a><h1>Registrar médico</h1></div></header>
+<section class="section card">
+    <form method="post" action="/administracion/medicos/nuevo" class="form-grid">
+        {{ guard() }}
+        <fieldset><legend>Datos personales</legend>
+            <label>Nombre <input name="nombre" required maxlength="100" value="{{ values.get('nombre', '') }}"></label>
+            <label>Apellido paterno <input name="apellido_paterno" required maxlength="100" value="{{ values.get('apellido_paterno', '') }}"></label>
+            <label>Apellido materno (opcional) <input name="apellido_materno" maxlength="100" value="{{ values.get('apellido_materno', '') }}"></label>
+        </fieldset>
+        <fieldset><legend>Datos de trabajo</legend>
+            <label>Número de empleado <input name="numero_empleado" required maxlength="25" value="{{ values.get('numero_empleado', '') }}"></label>
+            <label>Cédula profesional <input name="cedula_profesional" required maxlength="50" value="{{ values.get('cedula_profesional', '') }}"></label>
+            <label>Departamento
+                <select name="departamento_id" required>
+                    <option value="">Selecciona un departamento</option>
+                    {% for key, label in departments %}<option value="{{ key }}" {% if values.get('departamento_id', '') == (key|string) %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Especialidad (opcional)
+                <select name="especialidad_id">
+                    <option value="">Sin especialidad</option>
+                    {% for key, label in specialties %}<option value="{{ key }}" {% if values.get('especialidad_id', '') == (key|string) %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+        </fieldset>
+        <details {% if values.get('email') or values.get('telefono') %}open{% endif %}>
+            <summary>Datos de contacto (opcionales)</summary>
+            <label>Teléfono <input name="telefono" type="tel" maxlength="25" value="{{ values.get('telefono', '') }}"></label>
+            <label>Correo electrónico <input name="email" type="email" maxlength="150" value="{{ values.get('email', '') }}"></label>
+        </details>
+        <div class="actions"><button>Registrar médico</button><a href="/administracion/medicos">Cancelar</a></div>
+    </form>
+</section>
+{% endblock %}
