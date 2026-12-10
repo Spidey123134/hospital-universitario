@@ -51,13 +51,27 @@ class ContextualHelpTests(TestCase):
         self.assertIsNone(window.grab_current())
         self.app._run.assert_not_called()
 
-    def test_f1_opens_the_same_help_entry_point(self):
+    def test_f1_opens_spotlight_and_escape_returns_to_the_current_tab(self):
         self.map_window()
+        start_tab = self.app.tabs.select()
         self.app.focus_force()
         self.app.event_generate('<F1>', when='now')
         self.app.update()
-        window = self.app.help_window
-        self.assertTrue(window.winfo_exists())
+        tour = self.app.spotlight_tour
+        self.assertTrue(tour.active)
+        self.assertIsNone(self.app.help_window)
+        for _ in range(3):
+            tour.forward.invoke()
+            self.app.update()
+        self.assertEqual(self.app.tabs.select(), str(self.app.pages['Pacientes']))
+        tour.forward.focus_force()
+        tour.forward.event_generate('<Escape>', when='now')
+        self.app.update()
+        self.assertFalse(tour.active)
+        self.assertEqual(self.app.tabs.select(), start_tab)
+        self.assertIsNone(self.app.grab_current())
+        self.app._run.assert_not_called()
+        window = self.open_help()
         self.assertIs(self.open_help(), window)
 
     def test_walkthrough_follows_the_active_screen_and_can_change_step(self):

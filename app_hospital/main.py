@@ -365,6 +365,8 @@ class HospitalApp(tk.Tk):
         self.help_button.pack(side='right',padx=(8,0))
         self.connection_button=ttk.Button(header,text='Configurar conexión',command=self.toggle_connection)
         self.connection_button.pack(side='right')
+        from .tour import SpotlightTour
+        self.spotlight_tour=SpotlightTour(self,header)
         ttk.Label(header,textvariable=self.connection_badge,style='Badge.TLabel',padding=(10,6)).pack(side='right',padx=14)
         self.connection=ttk.Frame(self,style='White.TFrame',padding=(16,12)); self.connection.pack(fill='x',padx=20,pady=(10,0))
         self._connection_visible=True
@@ -410,7 +412,7 @@ class HospitalApp(tk.Tk):
         self.billing_view.pack(fill='both',expand=True)
         self.tabs.bind('<<NotebookTabChanged>>',self._on_tab_changed)
         self.bind('<Control-f>',self.focus_search)
-        self.bind('<F1>',self.show_help)
+        self.bind('<F1>',self.spotlight_tour.start)
         self._poll_after=self.after(80,self._poll)
         self.protocol('WM_DELETE_WINDOW',self.close)
         self._set_ui_busy(False)
@@ -2029,7 +2031,7 @@ class HospitalApp(tk.Tk):
     def _build_help(self):
         page=self.pages['Guía']
         ttk.Label(page,text='Ayuda del hospital',font=('Segoe UI',17,'bold')).pack(anchor='w')
-        ttk.Label(page,text='Usa ? o F1 en cualquier pestaña para ver sus controles. En Preguntas frecuentes puedes buscar la tarea que necesitas.',
+        ttk.Label(page,text='Usa ? para ver la ayuda de la pestaña y F1 para iniciar el recorrido. En Preguntas frecuentes puedes buscar la tarea que necesitas.',
                   wraplength=800,style='Subtitle.TLabel').pack(anchor='w',pady=(6,16))
         self.guide_help_button=ttk.Button(page,text='Abrir ayuda y preguntas frecuentes',style='Accent.TButton',command=self.show_help)
         self.guide_help_button.pack(anchor='w')
@@ -2056,6 +2058,7 @@ class HospitalApp(tk.Tk):
     def destroy(self):
         if getattr(self,'_destroyed',False): return
         self._closing=True
+        self.spotlight_tour.close()
         self._help_highlight.clear()
         try:
             self.after_cancel(self._poll_after)

@@ -23,6 +23,12 @@ MySQL 8.0.16 o posterior; servidor local y respaldo verificados en MySQL 8.0.45.
 
 ## Documentación
 
+### Exposición en vivo
+
+- Abre la aplicación con la cuenta de Superusuario, maximiza la ventana e inicia el recorrido con **F1**. Los 16 pasos toman unos 12 minutos. Pulsa **Esc** para volver a la pantalla de trabajo.
+- Abre [exposicion_workbench.sql](entrega_base/exposicion_workbench.sql) en Workbench. Contiene las consultas y una práctica de captura y modificación que se revierte al final. MySQL guarda los datos, Workbench permite consultarlos con comandos y Python usa PyMySQL para comunicar la interfaz con el mismo servidor.
+- Para instalar los datos de exposición en otra computadora, ejecuta [hospital_universitario_exposicion.sql](entrega_base/hospital_universitario_exposicion.sql). Crea un esquema independiente con **36 tablas, 812 registros académicos y 11 órdenes quirúrgicas**. En la conexión de la app escribe `hospital_universitario_exposicion` y configura la primera cuenta de Superusuario. Usa ese mismo nombre en el comando `USE` del guion de Workbench.
+
 - [PDF completo de tablas y relaciones](output/pdf/relaciones_y_tablas_hospital.pdf): 51 páginas, ocho diagramas por área, las 36 fichas con sus 205 campos y el catálogo de las 48 claves foráneas. Incluye índice con enlaces.
 - [Cómo tener la base en cada computadora](BASE_DE_DATOS.md)
 - [Datos completados y actualización de una copia anterior](DATOS_DEL_PROYECTO.md)
@@ -56,7 +62,7 @@ El superusuario registra cuentas desde **Administración → Usuarios y roles**.
 
 La base original conserva sus **36 tablas y 205 campos**. La extensión explícita de [planificación de altas](08_planificacion_altas.sql) añade una fecha prevista opcional sin modificar el alta efectiva. La instalación nueva de la aplicación la habilita; una copia anterior debe actualizarse con respaldo previo. Abrir la base no la migra automáticamente. Se admiten respaldos anteriores y respaldos con planificación.
 
-Pulsa **?** o **F1** para abrir la ayuda de la pestaña actual, buscar una pregunta frecuente o seguir **Ejemplo guiado**. **Mis permisos** muestra las tareas disponibles para tu cuenta. El superusuario puede configurar el [historial opcional de cambios](AUDITORIA.md). Los CSV guardan la página cargada y **Inicio → Crear respaldo completo** guarda los datos de la base.
+Pulsa **?** para abrir la ayuda de la pestaña actual, las preguntas frecuentes y el ejemplo guiado. Usa **🎓 Iniciar recorrido** o **F1** para la exposición. **Mis permisos** muestra las tareas disponibles para tu cuenta. El superusuario puede configurar el [historial opcional de cambios](AUDITORIA.md). Los CSV guardan la página cargada y **Inicio → Crear respaldo completo** guarda los datos de la base.
 
 Informes disponibles: [modelo de datos](VALIDACION.json), [tutorial SQL](tutorial/VALIDACION_TUTORIAL.json), [datos ampliados](VALIDACION_DATOS_AMPLIADOS.json), [servicio de la aplicación](VALIDACION_APP.json), [ventanas de Python](VALIDACION_INTERFAZ.json) y [validación de formularios](VALIDACION_FORMULARIOS.json). Cada informe registra sus comprobaciones y la versión de los archivos revisados.
 

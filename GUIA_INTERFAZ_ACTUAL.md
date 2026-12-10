@@ -1,6 +1,6 @@
 # Guía fácil de la aplicación del hospital
 
-Empieza en **Inicio**, elige un área y después la tarea que necesitas. Pulsa **?** o **F1** para ver qué controles usar en la pantalla actual.
+Empieza en **Inicio**, elige un área y después la tarea que necesitas. Pulsa **?** para ver qué controles usar en la pantalla actual. Para exponer, maximiza la ventana y pulsa **🎓 Iniciar recorrido** o **F1**. Usa las flechas y **Esc** para moverte o salir.
 
 ## Abrir, entrar y volver otro día
 

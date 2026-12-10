@@ -2,7 +2,7 @@
 
 La interfaz está programada en Python con Tkinter. MySQL conserva la información; PyMySQL conecta las ventanas con el servidor. No se necesita Workbench para utilizar el programa ni hay una caja para ejecutar SQL.
 
-La interfaz reúne la búsqueda de pacientes, el expediente, Agenda, Cobros y Hospitalización. **?** o **F1** abre la ayuda de la pantalla, las preguntas frecuentes y el ejemplo guiado. La instalación nueva habilita la planificación de salidas sobre las 36 tablas del conjunto de demostración. [Guía actual de la interfaz](../GUIA_INTERFAZ_ACTUAL.md)
+La interfaz reúne la búsqueda de pacientes, el expediente, Agenda, Cobros y Hospitalización. **?** abre la ayuda de la pantalla, las preguntas frecuentes y el ejemplo guiado. **F1** inicia el recorrido para la exposición. La instalación nueva habilita la planificación de salidas sobre las 36 tablas del conjunto de demostración. [Guía actual de la interfaz](../GUIA_INTERFAZ_ACTUAL.md)
 
 ## Uso en Windows
 
