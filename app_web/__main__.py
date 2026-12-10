@@ -107,14 +107,15 @@ def main():
         print('Conexión a MySQL del Hospital Universitario')
         settings = settings_from_operator(manual=args == ['--configurar'])
         service = HospitalService(settings)
-        service.validate_schema()
+        validation = service.validate_schema()
     except (ServiceError, ValueError, EOFError, OSError) as error:
         print('No se pudo iniciar el Hospital. Comprueba MySQL, la conexión y el nombre de la base.')
         print(error)
         if isinstance(error, ConnectionProfileError):
             print('Usa ABRIR_HOSPITAL_WEB.bat --configurar para usar otra conexión.')
         return 1
-    config = uvicorn.Config(create_app(settings), host=host, port=port, access_log=False, proxy_headers=False)
+    app = create_app(settings, read_only=validation['read_only'])
+    config = uvicorn.Config(app, host=host, port=port, access_log=False, proxy_headers=False)
     server = uvicorn.Server(config)
     if args != ['--servidor']:
         print(f'Abre {url} si el navegador no se abre automáticamente. Presiona Ctrl+C para cerrar.')

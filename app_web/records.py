@@ -71,6 +71,7 @@ def directory(request: Request):
     groups = {group: [(table, _table(table)) for table in names if service.can('read', table)]
               for group, names in TABLE_GROUPS.items()}
     return page(request, 'record_index.html', 'Catálogos y registros', groups=groups,
+                doctors_access=service.can('read', 'medicos'), has_workflows=service.can('workflow'),
                 reports=[(name, report[0]) for name, report in REPORTS.items() if service.can('read', 'report:'+name)])
 
 

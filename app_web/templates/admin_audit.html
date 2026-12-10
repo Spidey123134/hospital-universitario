@@ -6,11 +6,13 @@
     <p><span class="pill">Activo</span> Se registran cambios en {{ state.operational_tables }} tablas.</p>
     {% else %}
     <p>{{ 'El historial necesita completarse.' if state.needs_refresh else 'El historial todavía no está activo.' }} Los cambios anteriores a la activación quedan fuera.</p>
+    {% if not read_only %}
     <form method="post" action="/administracion/auditoria/activar">
         {{ guard() }}
         <label><input name="confirmar" value="1" type="checkbox" required> Activar el registro de cambios en esta base</label>
         <button>{{ 'Completar historial' if state.needs_refresh else 'Activar historial' }}</button>
     </form>
+    {% endif %}
     {% endif %}
 </section>
 {% if state.table_exists %}

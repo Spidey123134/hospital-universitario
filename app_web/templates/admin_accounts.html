@@ -2,7 +2,7 @@
 {% block content %}
 <header class="page-heading">
     <div><a href="/administracion">Volver a administración</a><h1>Usuarios y roles</h1></div>
-    <a class="button" href="/administracion/usuarios/nuevo">Crear cuenta</a>
+    {% if not read_only %}<a class="button" href="/administracion/usuarios/nuevo">Crear cuenta</a>{% endif %}
 </header>
 <section class="section">
     <details class="list-filters" {% if q %}open{% endif %}>

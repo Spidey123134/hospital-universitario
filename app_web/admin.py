@@ -20,7 +20,7 @@ from app_hospital.db import HospitalService, ServiceError, validate_database_nam
 from app_hospital.medical_access import patient_scope
 from app_hospital.read_models import _identifier
 
-from .common import GuardedRoute, allow, form_values, page, redirect, svc
+from .common import GuardedRoute, allow, form_values, page, redirect, require_writable, svc
 
 
 router = APIRouter(route_class=GuardedRoute)
@@ -193,7 +193,7 @@ def doctors(request: Request, q: str = "", activo: str = "", offset: int = 0):
     allow(service, "read", "medicos")
     result = service.doctor_directory(q, _account_state(activo), 50, _offset(offset))
     return page(request, "admin_doctors.html", "Médicos", data=result, q=q, active=activo,
-                can_create=service.can("doctor"))
+                can_create=service.can("doctor"), can_administer=service.can("admin"))
 
 
 def _doctor_form(request, service, values=None, error=None):
@@ -255,14 +255,18 @@ def _account_form(request, service, user_id=None, values=None, selected=None, er
     if selected is None:
         selected = account["rol_ids"].split(",") if account else []
     shown = values if values is not None else account or {}
+    person_id = str(shown.get("personal_id", ""))
+    person_label = next((label for person, label in options["personal"] if str(person) == person_id), "")
     return page(request, "admin_account_form.html", "Editar cuenta" if account else "Crear cuenta",
-                account=account, options=options, values=shown, selected=selected, q=q, error=error)
+                account=account, options=options, values=shown, selected=selected, person_label=person_label, q=q,
+                error=error)
 
 
 @router.get("/administracion/usuarios/nuevo")
 def new_account(request: Request, q: str = ""):
     service = svc(request)
     allow(service, "users")
+    require_writable(request)
     return _account_form(request, service, q=q)
 
 
@@ -270,8 +274,10 @@ def new_account(request: Request, q: str = ""):
 def available_staff(request: Request, q: str = ""):
     service = svc(request)
     allow(service, "users")
-    matches = service.user_account_options(q)["personal"]
-    return {"options": [{"id": person, "label": label} for person, label in matches[:30]]}
+    require_writable(request)
+    options = service.user_account_options(q)
+    return {"options": [{"id": person, "label": label, "email": options["emails"][person]}
+                        for person, label in options["personal"][:30]]}
 
 
 @router.get("/administracion/usuarios/{user_id:int}")

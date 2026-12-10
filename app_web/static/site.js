@@ -50,6 +50,9 @@ for (const wrapper of document.querySelectorAll("[data-lookup]")) {
     function select(option) {
         input.value = option.label;
         value.value = option.id;
+        if (wrapper.dataset.lookupEmail) {
+            document.getElementById(wrapper.dataset.lookupEmail).value = option.email || "";
+        }
         input.setCustomValidity("");
         value.dispatchEvent(new Event("change", { bubbles: true }));
         clear();

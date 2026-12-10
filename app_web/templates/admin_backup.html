@@ -9,7 +9,7 @@
         {{ guard() }}<button>Descargar respaldo</button>
     </form>
 </section>
-<section class="section card">
+{% if not read_only %}<section class="section card">
     <h2>Restaurar como copia nueva</h2>
     <form method="post" action="/administracion/respaldos/restaurar" enctype="multipart/form-data" class="form-grid">
         {{ guard() }}
@@ -18,5 +18,5 @@
         <label><input name="confirmar" value="1" type="checkbox" required> Crear una base nueva con los datos del respaldo</label>
         <div class="actions"><button>Restaurar copia</button></div>
     </form>
-</section>
+</section>{% endif %}
 {% endblock %}

@@ -10,7 +10,7 @@ from app_hospital.help_content import FAQ, SCREEN_GUIDES
 from app_hospital.medical_access import scoped_doctor
 from app_hospital.patient_search import search_patients
 
-from .common import COOKIE, ROOT, GuardedRoute, Sessions, form_values, page, redirect, svc
+from .common import COOKIE, ROLE_LABELS, ROOT, GuardedRoute, Sessions, form_values, page, redirect, require_writable, svc
 
 
 ACCOUNT_ACTIONS = {
@@ -54,24 +54,32 @@ ACCOUNT_ACTIONS = {
     ),
     'Administración': (
         ('Registrar médico', ('doctor', None)),
-        ('Crear cuentas y asignar roles', ('users', None)),
-        ('Consultar auditoría y administrar respaldos', ('admin', None)),
+        ('Consultar usuarios y roles', ('users', None)),
+        ('Consultar auditoría y descargar respaldos', ('admin', None)),
     ),
 }
+DESCRIBED_WORKFLOWS = {target for tasks in ACCOUNT_ACTIONS.values() for _, *checks in tasks
+                       for action, target in checks if action == 'workflow'}
 
 
 def _account_page(request, service, **context):
     actions = {area: [text for text, *checks in tasks if all(service.can(*check) for check in checks)]
                for area, tasks in ACCOUNT_ACTIONS.items()}
-    return page(request, 'own_account.html', 'Mi cuenta', actions=actions,
+    if service.can('users') and not service.read_only:
+        actions['Administración'].append('Crear cuentas, asignar roles y restablecer contraseñas')
+    roles = [label for role, label in ROLE_LABELS.items() if service.session and role in service.session.roles]
+    workflows = service.workflows() if service.session else []
+    return page(request, 'own_account.html', 'Mi cuenta', actions=actions, roles=roles,
                 permissions=service.tables() if service.session else [],
+                workflows=[item for item in workflows if item['name'] not in DESCRIBED_WORKFLOWS],
                 own_patients=scoped_doctor(service) is not None, **context)
 
 
-def create_app(settings):
+def create_app(settings, *, read_only=None):
     app = FastAPI(title='Hospital Universitario', docs_url=None, redoc_url=None, openapi_url=None)
     app.state.sessions = Sessions()
     app.state.settings = settings
+    app.state.read_only = HospitalService(settings).validate_schema()['read_only'] if read_only is None else read_only
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
     app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 
@@ -119,7 +127,7 @@ def create_app(settings):
     def login_screen(request: Request):
         if request.state.web.identity is not None:
             return redirect('/')
-        bootstrap = HospitalService(settings).bootstrap_required()
+        bootstrap = not app.state.read_only and HospitalService(settings).bootstrap_required()
         return page(request, 'login.html', 'Iniciar sesión', setup=bootstrap)
 
     @access.post('/entrar')
@@ -141,6 +149,7 @@ def create_app(settings):
 
     @access.get('/primera-cuenta')
     def bootstrap_screen(request: Request):
+        require_writable(request)
         service = HospitalService(settings)
         if not service.bootstrap_required():
             return redirect('/entrar')

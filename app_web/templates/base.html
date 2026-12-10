@@ -33,6 +33,7 @@
                     <a href="/ayuda#recorrido" data-tour-start title="Iniciar recorrido (F1)">Recorrido de exposición</a>
                 </div>
                 <div class="user-area">
+                    {% if read_only %}<span class="pill">Solo consulta</span>{% endif %}
                     <a href="/cuenta" class="user-name">{{ user.username }}</a>
                     <form action="/salir" method="post">
                         {{ guard() }}

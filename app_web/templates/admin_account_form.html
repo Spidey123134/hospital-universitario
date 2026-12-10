@@ -3,22 +3,33 @@
 <header class="page-heading"><div><a href="/administracion/usuarios">Volver a usuarios</a><h1>{{ title }}</h1></div></header>
 <section class="section card">
     {% if account %}<p>{{ account.nombre_usuario }} · {{ account.nombre_personal }}</p>{% endif %}
+    {% if read_only %}
+    <dl class="facts">
+        <div><dt>Correo electrónico</dt><dd>{{ display(account.email) }}</dd></div>
+        <div><dt>Estado</dt><dd>{{ 'Activa' if account.activo else 'Inactiva' }}</dd></div>
+        <div><dt>Roles</dt><dd>
+            {% for role_id, role, description in options.roles if (role_id|string) in selected %}
+                {{ role_labels.get(role, role) }}{{ ', ' if not loop.last }}
+            {% else %}—{% endfor %}
+        </dd></div>
+    </dl>
+    {% else %}
     <form method="post" action="/administracion/usuarios/{{ account.usuario_id if account else 'nuevo' }}" class="form-grid">
         {{ guard() }}
         {% if not account %}
-        <div data-lookup="/administracion/usuarios/personal">
+        <div data-lookup="/administracion/usuarios/personal" data-lookup-email="account-email">
             <label for="account-person">Persona</label>
-            <input id="account-person" type="search" placeholder="Nombre o número de empleado" autocomplete="off" data-query required>
-            <input name="personal_id" data-value type="hidden">
+            <input id="account-person" type="search" placeholder="Nombre o número de empleado" autocomplete="off" data-query required value="{{ person_label }}">
+            <input name="personal_id" data-value type="hidden" value="{{ values.get('personal_id') if person_label else '' }}">
             <div data-results></div>
         </div>
         <label>Nombre de usuario <input name="nombre_usuario" autocomplete="off" required maxlength="80" value="{{ values.get('nombre_usuario', '') or '' }}"></label>
         {% endif %}
-        <label>Correo electrónico <input type="email" name="email" maxlength="150" required value="{{ values.get('email', '') or '' }}"></label>
+        <label>Correo electrónico <input id="account-email" type="email" name="email" maxlength="150" required value="{{ values.get('email', '') or '' }}"></label>
         <fieldset><legend>Permisos de trabajo</legend>
             {% for role_id, role, description in options.roles %}
             <label><input type="checkbox" name="roles" value="{{ role_id }}" {% if (role_id|string) in selected %}checked{% endif %}>
-                {{ 'Superusuario' if role == 'ADMINISTRACION' else role|capitalize }}
+                {{ role_labels.get(role, role) }}
             </label>
             {% endfor %}
         </fieldset>
@@ -29,5 +40,6 @@
         {% if account %}</details>{% endif %}
         <div class="actions"><button>Guardar cuenta</button><a href="/administracion/usuarios">Cancelar</a></div>
     </form>
+    {% endif %}
 </section>
 {% endblock %}

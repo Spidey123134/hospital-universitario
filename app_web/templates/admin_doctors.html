@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-heading">
-    <div><a href="/administracion">Volver a administración</a><h1>Médicos</h1></div>
+    <div><a href="{{ '/administracion' if can_administer else '/registros' }}">{{ 'Volver a administración' if can_administer else 'Volver a registros' }}</a><h1>Médicos</h1></div>
     {% if can_create %}<a class="button" href="/administracion/medicos/nuevo">Registrar médico</a>{% endif %}
 </header>
 <section class="section">

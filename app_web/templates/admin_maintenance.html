@@ -2,7 +2,7 @@
 {% block content %}
 <header class="page-heading"><h1>Mantenimiento</h1></header>
 <p><a href="/administracion">Volver a Administración</a></p>
-<section class="card">
+{% if not read_only %}<section class="card">
 <h2>Crear una base de demostración</h2>
 <form method="post" action="/administracion/mantenimiento/demostracion" class="form-stack" data-dirty>
   {{ guard() }}
@@ -10,12 +10,12 @@
   <label class="checkline"><input name="confirmar" value="1" type="checkbox" required> Crear una base separada con datos académicos</label>
   <button class="button">Crear base de demostración</button>
 </form>
-</section>
+</section>{% endif %}
 <section class="card">
 <h2>Planificación de salidas</h2>
 {% if planning.available %}
 <p>Disponible en {{ database }}.</p>
-{% else %}
+{% elif not read_only %}
 <p>Agrega el campo de fecha prevista de alta. Conserva la fecha de alta efectiva y las estancias registradas. Descarga un respaldo antes de habilitarlo.</p>
 <form method="post" action="/administracion/mantenimiento/planificacion" class="form-stack" data-dirty>
   {{ guard() }}
@@ -23,6 +23,8 @@
   <label class="checkline"><input name="confirmar" value="1" type="checkbox" required> Confirmo el cambio de estructura en esta base</label>
   <button class="button">Habilitar planificación</button>
 </form>
+{% else %}
+<p>Pendiente de habilitar en {{ database }}.</p>
 {% endif %}
 </section>
 <section class="card">
@@ -30,7 +32,7 @@
 <p><a href="?revisar=1">Revisar datos que coinciden con el plan académico</a></p>
 {% if review %}
 <p>{{ review.cells }} campos en {{ review.rows }} registros pendientes.</p>
-{% if review.cells %}
+{% if review.cells and not read_only %}
 <p>Cierra las demás conexiones a esa base. La actualización guarda una copia local antes de aplicar el plan.</p>
 <form method="post" action="/administracion/mantenimiento/datos-academicos" class="form-stack" data-dirty>
   {{ guard() }}

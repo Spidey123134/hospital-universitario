@@ -22,6 +22,10 @@ from app_hospital.db import HospitalService, ServiceError
 ROOT = Path(__file__).parent
 COOKIE = 'hospital_web'
 LIFETIME = 2 * 60 * 60
+ROLE_LABELS = {
+    'ADMINISTRACION': 'Superusuario', 'MEDICO': 'Médico', 'RECEPCION': 'Recepción',
+    'FARMACIA': 'Farmacia', 'LABORATORIO': 'Laboratorio', 'ENFERMERIA': 'Enfermería',
+}
 SECTIONS = (
     ('/', 'Inicio', None),
     ('/pacientes', 'Pacientes', 'pacientes'),
@@ -32,8 +36,11 @@ SECTIONS = (
     ('/farmacia', 'Farmacia', 'medicamentos'),
     ('/laboratorio', 'Estudios', 'ordenes_procedimiento'),
     ('/cobros', 'Cobros', 'facturas'),
+    ('/registros', 'Registros e informes', None),
     ('/administracion', 'Administración', 'admin'),
 )
+READ_ONLY_POSTS = frozenset(('/entrar', '/salir', '/administracion/respaldos/descargar'))
+WRITE_ACTIONS = frozenset(('create', 'update', 'delete', 'workflow', 'doctor', 'plan_discharge'))
 templates = Jinja2Templates(directory=str(ROOT / 'templates'))
 
 
@@ -94,12 +101,28 @@ class Sessions:
             return True
 
 
+class WebHospitalService(HospitalService):
+    def __init__(self, settings, *, read_only):
+        super().__init__(settings, require_login=True)
+        self.read_only = read_only
+
+    def can(self, action, target=None):
+        return not (self.read_only and action in WRITE_ACTIONS) and super().can(action, target)
+
+
+def require_writable(request):
+    if request.app.state.read_only:
+        raise HTTPException(403, 'La conexión de MySQL es de solo consulta.')
+
+
 class GuardedRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
 
         async def guarded(request: Request):
             if request.method == 'POST':
+                if request.url.path not in READ_ONLY_POSTS:
+                    require_writable(request)
                 origin = request.headers.get('origin')
                 expected = str(request.base_url).rstrip('/')
                 if origin and origin != expected:
@@ -168,7 +191,7 @@ def csv_download(columns, rows, title):
                     headers={'Content-Disposition': f'attachment; filename="{title}.csv"'})
 
 
-templates.env.globals.update(guard=guard, label=label, display=display, urlencode=urlencode)
+templates.env.globals.update(guard=guard, label=label, display=display, urlencode=urlencode, role_labels=ROLE_LABELS)
 
 
 def form_values(request):
@@ -181,7 +204,7 @@ def svc(request):
         raise HTTPException(401, 'Inicia sesión para continuar.')
     service = getattr(request.state, 'service', None)
     if service is None:
-        service = HospitalService(request.app.state.settings, require_login=True)
+        service = WebHospitalService(request.app.state.settings, read_only=request.app.state.read_only)
         service.session = session
         try:
             service._authorize('read')
@@ -209,13 +232,13 @@ def page(request, template, title, status_code=200, **context):
     session = request.state.web
     service = getattr(request.state, 'service', None)
     if session.identity is not None and service is None:
-        service = HospitalService(request.app.state.settings, require_login=True)
+        service = WebHospitalService(request.app.state.settings, read_only=request.app.state.read_only)
         service.session = session.identity
     notice = session.message
     session.message = ''
     return templates.TemplateResponse(request, template, {
         'title': title, 'nav': navigation(service) if service else [], 'user': session.identity,
-        'message': notice, 'error': '', **context,
+        'read_only': request.app.state.read_only, 'message': notice, 'error': '', **context,
     }, status_code=status_code)
 
 
