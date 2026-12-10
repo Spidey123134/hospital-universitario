@@ -8,6 +8,7 @@ from secrets import token_hex, token_urlsafe
 import socket
 from threading import Thread
 from time import monotonic, sleep
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import uvicorn
 
@@ -158,6 +159,20 @@ def browser_checks(url, service, password, doctor, captures):
         tab.locator('[name=motivo]').fill('Revisión académica')
         save(tab)
         expect(tab).to_have_url(url+record_path)
+        agenda_params = dict(q='WEB-VERIF-01', paciente_id=patient_id, medico_id=doctor, estado='PROGRAMADA')
+        tab.goto(url+'/citas?'+urlencode(dict(agenda_params, dia='2026-01-31', mes='2026-01', offset=25)))
+        tab.get_by_role('link', name='Día siguiente', exact=True).click()
+        assert parse_qs(urlsplit(tab.url).query) == {
+            key: [str(value)] for key, value in dict(agenda_params, dia='2026-02-01', mes='2026-02').items()
+        }
+        expect(tab.get_by_role('heading', name='Febrero de 2026')).to_be_visible()
+        tab.get_by_role('link', name='Día anterior', exact=True).click()
+        expect(tab.locator('[name=dia]')).to_have_value('2026-01-31')
+        tab.get_by_role('link', name='Hoy', exact=True).click()
+        expect(tab.locator('[name=dia]')).to_have_value(date.today().isoformat())
+        tab.goto(url+'/citas?'+urlencode(dict(agenda_params, dia=appointment_day, mes=appointment_day.strftime('%Y-%m'))))
+        expect(tab.get_by_role('link', name=f'{appointment_day:%d/%m/%Y}, 1 registros')).to_be_visible()
+        tab.goto(url+record_path)
         tab.locator('details > summary').filter(has_text='Citas').first.click()
         tab.get_by_role('link',name='Ver citas',exact=True).first.click()
         tab.get_by_role('link',name='Registrar consulta',exact=True).click()

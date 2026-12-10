@@ -11,6 +11,14 @@
     <a class="button" href="{{ href('/registros/consultas/nuevo', paciente_id=paciente_id, volver=current) }}">Registrar consulta</a>
     {% endif %}
 </header>
+{% if kind == 'citas' %}
+<nav class="actions" aria-label="Navegar por día">
+    {% for label, day, day_month in day_links %}
+    <a class="button secondary" href="{{ change(dia=day, mes=day_month, offset='') }}" {% if day == dia %}aria-current="date"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="{{ change(mes='' if calendar else month, offset='') }}">{{ 'Ocultar calendario' if calendar else 'Ver calendario' }}</a>
+</nav>
+{% endif %}
 <details class="list-filters" data-tour="activity-filters" {% if q or dia or selected or medico_id %}open{% endif %}>
 <summary>Filtrar citas y consultas</summary>
 <form method="get" class="filters" role="search" aria-label="Buscar {{ title|lower }}">
@@ -36,9 +44,6 @@
     {% if q or dia or selected or medico_id %}<a href="{{ href(request.url.path, paciente_id=paciente_id) }}">Limpiar filtros</a>{% endif %}
 </form>
 </details>
-{% if kind == 'citas' %}
-<p><a href="{{ change(mes='' if calendar else month, offset='') }}">{{ 'Ocultar calendario' if calendar else 'Ver calendario' }}</a></p>
-{% endif %}
 {% if calendar %}{{ month_grid(calendar, change) }}{% endif %}
 <section aria-label="{{ title }}" data-tour="activity-list">
     {% for item in result.rows %}

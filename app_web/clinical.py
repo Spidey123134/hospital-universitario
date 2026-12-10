@@ -71,13 +71,21 @@ def appointments(request: Request, q: str = '', dia: str = '', estado: str = '',
     if mes:
         count = clinical_calendar_counts(service, 'citas', **args)
         calendar_data = _calendar(mes, result['date_from'], count)
+    today = date.today()
+    selected_day = result['date_from']
+    focus = selected_day or today
+    day_links = []
+    for label, target in (('Día anterior', focus-timedelta(days=1)), ('Hoy', today),
+                          ('Día siguiente', focus+timedelta(days=1))):
+        if date(1000, 1, 1) <= target < date.max:
+            day_links.append((label, target.isoformat(), target.strftime('%Y-%m') if mes and 1900 <= target.year <= 9998 else ''))
     doctor_choices = service.reference_options('medicos', 'medico_id', limit=50, own=True) if (
         service.can('reference', 'medicos.medico_id')) else []
     return _view(request, 'clinical_activity.html', 'Citas', service, result=result, q=q,
                  q_label='Paciente, expediente o médico', kind='citas', dia=dia, medico_id=medico_id,
                  paciente_id=paciente_id, choices=doctor_choices, selected=estado,
                  labels=APPOINTMENT_STATES, calendar=calendar_data,
-                 month=(result['date_from'] or date.today()).strftime('%Y-%m'))
+                 month=focus.strftime('%Y-%m'), day_links=day_links)
 
 
 @router.get('/atencion')
