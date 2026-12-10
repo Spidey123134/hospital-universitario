@@ -44,6 +44,8 @@ Para el trabajo con MySQL se conservan el [tutorial de Workbench](tutorial/READM
 
 ## Aplicación de Python
 
+La [interfaz web local](HOSPITAL_WEB.md) usa las cuentas y los servicios de este proyecto. En Windows se abre con **ABRIR_HOSPITAL_WEB.bat**.
+
 La base y la aplicación son entregas separadas. La interfaz de escritorio de [app_hospital](app_hospital/README.md) permite trabajar con la base mediante botones y formularios: pacientes, citas, consultas, recetas, farmacia, hospitalización y cobros. Se conecta a MySQL; los registros siguen guardados en el servidor de cada integrante.
 
 **Pacientes** reúne el buscador por diagnóstico, edad, citas y pagos con accesos al expediente, Agenda y Cobros. **Agenda** permite reprogramar o cancelar citas pendientes según el perfil. **Cobros** reúne facturas, conceptos, medicamentos, pagos y tickets imprimibles. El perfil Médico trabaja con los pacientes vinculados a su cuenta. [Guía de la interfaz y sus permisos](GUIA_INTERFAZ_ACTUAL.md)
