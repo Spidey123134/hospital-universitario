@@ -7,9 +7,65 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app_hospital.db import HospitalService, ServiceError
 from app_hospital.help_content import FAQ, SCREEN_GUIDES
+from app_hospital.medical_access import scoped_doctor
 from app_hospital.patient_search import search_patients
 
 from .common import COOKIE, ROOT, GuardedRoute, Sessions, form_values, page, redirect, svc
+
+
+ACCOUNT_ACTIONS = {
+    'Pacientes': (
+        ('Abrir el expediente', ('read', 'patient_record')),
+        ('Registrar paciente', ('create', 'pacientes')),
+        ('Editar datos y reactivar paciente', ('read', 'patient_record'), ('update', 'pacientes')),
+        ('Dar de baja a un paciente', ('read', 'patient_record'), ('update', 'pacientes'), ('delete', 'pacientes')),
+    ),
+    'Citas': (
+        ('Agendar cita', ('workflow', 'agendar_cita')),
+        ('Confirmar cita', ('workflow', 'confirmar_cita')),
+        ('Reprogramar cita', ('workflow', 'reprogramar_cita')),
+        ('Cancelar cita', ('workflow', 'cancelar_cita')),
+    ),
+    'Atención médica': (
+        ('Registrar consulta', ('create', 'consultas')),
+        ('Añadir diagnóstico a una consulta', ('create', 'consulta_diagnosticos')),
+        ('Emitir receta con medicamentos', ('create', 'recetas'), ('create', 'receta_detalle')),
+        ('Solicitar estudio', ('create', 'ordenes_procedimiento')),
+    ),
+    'Hospitalización y enfermería': (
+        ('Registrar ingreso', ('create', 'hospitalizaciones')),
+        ('Asignar o cambiar cama', ('workflow', 'asignar_camilla')),
+        ('Registrar nota de enfermería', ('create', 'notas_enfermeria')),
+        ('Programar salida', ('plan_discharge', None)),
+        ('Confirmar alta hospitalaria', ('workflow', 'alta_hospitalaria')),
+    ),
+    'Farmacia': (
+        ('Registrar medicamento', ('create', 'medicamentos')),
+        ('Entregar medicamentos de una receta', ('workflow', 'dispensar')),
+    ),
+    'Laboratorio': (
+        ('Registrar resultado de laboratorio', ('create', 'resultados_procedimiento')),
+    ),
+    'Cobros': (
+        ('Crear factura', ('create', 'facturas')),
+        ('Emitir factura', ('workflow', 'emitir_factura')),
+        ('Anular factura', ('workflow', 'anular_factura')),
+        ('Registrar pago y obtener el ticket', ('workflow', 'registrar_pago')),
+    ),
+    'Administración': (
+        ('Registrar médico', ('doctor', None)),
+        ('Crear cuentas y asignar roles', ('users', None)),
+        ('Consultar auditoría y administrar respaldos', ('admin', None)),
+    ),
+}
+
+
+def _account_page(request, service, **context):
+    actions = {area: [text for text, *checks in tasks if all(service.can(*check) for check in checks)]
+               for area, tasks in ACCOUNT_ACTIONS.items()}
+    return page(request, 'own_account.html', 'Mi cuenta', actions=actions,
+                permissions=service.tables() if service.session else [],
+                own_patients=scoped_doctor(service) is not None, **context)
 
 
 def create_app(settings):
@@ -126,8 +182,7 @@ def create_app(settings):
 
     @access.get('/cuenta')
     def own_account(request: Request):
-        service = svc(request)
-        return page(request, 'own_account.html', 'Mi cuenta', permissions=service.tables())
+        return _account_page(request, svc(request))
 
     @access.post('/cuenta')
     def password(request: Request):
@@ -140,8 +195,7 @@ def create_app(settings):
                 raise ServiceError('Las contraseñas deben coincidir.')
             service.change_own_password(values.get('current_password'), values.get('new_password'))
         except ServiceError as error:
-            return page(request, 'own_account.html', 'Mi cuenta', status_code=422,
-                        error=str(error), permissions=service.tables() if service.session else [])
+            return _account_page(request, service, status_code=422, error=str(error))
         new = app.state.sessions.rotate(request)
         new.message = 'Contraseña actualizada. Inicia sesión nuevamente.'
         return redirect('/entrar')

@@ -12,5 +12,12 @@
 </form>
 </section>
 <details class="card"><summary>Mis permisos</summary>
+{% if own_patients %}<p>Puedes consultar tus pacientes vinculados y trabajar con tus propias citas.</p>{% endif %}
+{% for area, tasks in actions.items() if tasks %}
+<h3>{{ area }}</h3>
+<ul>{% for task in tasks %}<li>{{ task }}</li>{% endfor %}</ul>
+{% endfor %}
+<details><summary>Registros que puedes consultar</summary>
 <ul>{% for item in permissions %}<li>{{ item.label }}</li>{% endfor %}</ul></details>
+</details>
 {% endblock %}

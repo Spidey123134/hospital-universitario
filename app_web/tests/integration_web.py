@@ -236,6 +236,17 @@ def browser_checks(url, service, password, doctor, captures):
         assert physician.request.get(url+f'/pacientes/{outside}/exportar/consultas').status in (403, 404, 422)
         outside_export = physician.request.get(url+f'/atencion?paciente_id={outside}&exportar=1')
         assert outside_export.ok and len(outside_export.text().splitlines()) == 1
+        physician.goto(url+'/cuenta')
+        physician.get_by_text('Mis permisos', exact=True).click()
+        expect(physician.get_by_text('Reprogramar cita', exact=True)).to_be_visible()
+        expect(physician.get_by_text('Registrar pago y obtener el ticket', exact=True)).to_have_count(0)
+        expect(physician.get_by_text('Dar de baja a un paciente', exact=True)).to_have_count(0)
+        expect(physician.get_by_text('Puedes consultar tus pacientes vinculados', exact=False)).to_be_visible()
+        tab.goto(url+'/cuenta')
+        tab.get_by_text('Mis permisos', exact=True).click()
+        expect(tab.get_by_text('Dar de baja a un paciente', exact=True)).to_be_visible()
+        expect(tab.get_by_text('Registrar pago y obtener el ticket', exact=True)).to_be_visible()
+        expect(tab.get_by_text('Registros que puedes consultar', exact=True)).to_be_visible()
         assert not uncaught, uncaught
 
         tab.goto(url+'/')
