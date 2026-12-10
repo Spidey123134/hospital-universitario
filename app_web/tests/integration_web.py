@@ -237,6 +237,9 @@ def browser_checks(url, service, password, doctor, captures):
         outside_export = physician.request.get(url+f'/atencion?paciente_id={outside}&exportar=1')
         assert outside_export.ok and len(outside_export.text().splitlines()) == 1
         physician.goto(url+'/cuenta')
+        guard_fields = {name: physician.locator(f'form[data-dirty] [name={name}]').input_value()
+                        for name in ('_csrf', '_accion')}
+        assert physician.request.post(url+f'{record_path}/estado/baja', form=guard_fields).status == 403
         physician.get_by_text('Mis permisos', exact=True).click()
         expect(physician.get_by_text('Reprogramar cita', exact=True)).to_be_visible()
         expect(physician.get_by_text('Registrar pago y obtener el ticket', exact=True)).to_have_count(0)
@@ -247,6 +250,20 @@ def browser_checks(url, service, password, doctor, captures):
         expect(tab.get_by_text('Dar de baja a un paciente', exact=True)).to_be_visible()
         expect(tab.get_by_text('Registrar pago y obtener el ticket', exact=True)).to_be_visible()
         expect(tab.get_by_text('Registros que puedes consultar', exact=True)).to_be_visible()
+
+        tab.goto(url+'/registros/diagnosticos')
+        expect(tab.get_by_role('columnheader', name='Diagnóstico', exact=True)).to_have_count(0)
+        tab.get_by_role('link', name='Todas las columnas', exact=True).click()
+        expect(tab.get_by_role('columnheader', name='Diagnóstico', exact=True)).to_be_visible()
+        code_header = tab.get_by_role('columnheader', name='Codigo', exact=True)
+        for direction in ('ascending', 'descending'):
+            code_header.get_by_role('link', name='Codigo', exact=True).click()
+            expect(code_header).to_have_attribute('aria-sort', direction)
+            codes = tab.locator('tbody td:nth-child(2)').all_text_contents()
+            assert len(codes) > 1 and codes == sorted(codes, key=str.casefold, reverse=direction == 'descending')
+        expect(tab.get_by_role('link', name='Ver detalle', exact=True).first).to_be_visible()
+        tab.get_by_role('link', name='Vista compacta', exact=True).click()
+        expect(tab.get_by_role('columnheader', name='Diagnóstico', exact=True)).to_have_count(0)
         assert not uncaught, uncaught
 
         tab.goto(url+'/')
@@ -257,7 +274,7 @@ def browser_checks(url, service, password, doctor, captures):
         tab.keyboard.press('Escape')
         expect(tab.get_by_role('dialog')).to_have_count(0)
         browser.close()
-    print('Playwright: 10 secciones, directorio en Inicio, filtros plegados, listas de opciones, cita, consulta, receta y permisos.')
+    print('Playwright: 10 secciones, expediente, navegación por día, CSV, cita, consulta, receta, permisos y columnas.')
 
 
 def main():

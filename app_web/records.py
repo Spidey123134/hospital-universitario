@@ -74,21 +74,42 @@ def directory(request: Request):
                 reports=[(name, report[0]) for name, report in REPORTS.items() if service.can('read', 'report:'+name)])
 
 
+def _sort_page(rows, column, descending):
+    present, empty = [], []
+    for row in rows:
+        value = row.get(column)
+        if value in (None, ''):
+            empty.append(row)
+        else:
+            present.append((value.casefold() if isinstance(value, str) else value, row))
+    present.sort(key=lambda item: item[0], reverse=descending)
+    return [row for _, row in present] + empty
+
+
 @router.get('/registros/{table}')
-def listing(request: Request, table: str, q: str = '', offset: int = 0, exportar: bool = False):
+def listing(request: Request, table: str, q: str = '', offset: int = 0, exportar: bool = False,
+            todas: bool = False, orden: str = '', sentido: str = ''):
     title = _table(table)
     service = svc(request)
     allow(service, 'read', table)
     result = service.browse(table, q, limit=25, offset=offset)
     fields = service.columns(table)
     columns = result['columns']
+    sensitive = {field['name'] for field in fields if field.get('sensitive')}
+    available = tuple(key for key in columns if key not in sensitive)
+    compact = SHORT_COLUMNS.get(table) or tuple(c['name'] for c in fields if not c.get('generated')
+                                               and not c['name'].endswith('_id') and c['name'] in available)[:6]
+    compact = tuple(key for key in compact if key in available) or available[:4]
+    visible = available if todas else compact
+    orden = orden if orden in visible else ''
+    descending = sentido == 'desc'
+    if orden:
+        result['rows'] = _sort_page(result['rows'], orden, descending)
     if exportar:
         return csv_download(columns, result['rows'], table)
-    visible = SHORT_COLUMNS.get(table) or tuple(c['name'] for c in fields if not c.get('generated')
-                                               and not c.get('sensitive') and not c['name'].endswith('_id'))[:6]
-    visible = tuple(key for key in visible if key in columns) or tuple(columns[:4])
     ids = tuple(field['name'] for field in fields if field['primary'])
     return page(request, 'record_list.html', title, table=table, result=result, columns=visible, q=q,
+                all_columns=todas, can_expand=compact != available, sort_column=orden, descending=descending,
                 keys=ids, previous=MAJOR.get(table, '/registros'),
                 can_create=table not in ACCESS_READONLY and any(f['editable_create'] for f in fields)
                 and service.can('create', table))
