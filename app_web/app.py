@@ -1,6 +1,7 @@
 """Servidor HTTP local y pantallas de inicio de sesión."""
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import PlainTextResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -17,9 +18,13 @@ def create_app(settings):
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost'])
     app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 
+    @app.get('/estado-local')
+    def estado_local():
+        return PlainTextResponse('hospital-universitario-web', headers={'Cache-Control': 'no-store'})
+
     @app.middleware('http')
     async def session_cookie(request, call_next):
-        if request.url.path.startswith('/static/'):
+        if request.url.path == '/estado-local' or request.url.path.startswith('/static/'):
             return await call_next(request)
         cookie = request.cookies.get(COOKIE)
         request.state.web = app.state.sessions.get(cookie)

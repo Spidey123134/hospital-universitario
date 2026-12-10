@@ -2,6 +2,7 @@
 import getpass
 import os
 from pathlib import Path
+import subprocess
 import sys
 from threading import Thread
 from time import sleep
@@ -15,6 +16,37 @@ from app_hospital.db import HospitalService, ServiceError, Settings
 
 from .app import create_app
 from .local_connection import ConnectionProfileError, desktop_profile_path, read_profile
+
+
+def server_ready(url):
+    try:
+        with urlopen(url + '/estado-local', timeout=.4) as response:
+            return response.read(128) == b'hospital-universitario-web'
+    except OSError:
+        return False
+
+
+def start_background(url):
+    if not server_ready(url):
+        directory = Path(os.environ['LOCALAPPDATA']) / 'HospitalUniversitario'
+        directory.mkdir(parents=True, exist_ok=True)
+        log = directory / 'hospital-web.log'
+        with log.open('ab') as output:
+            process = subprocess.Popen([sys.executable, '-u', '-m', 'app_web', '--servidor'],
+                                       stdin=subprocess.DEVNULL, stdout=output, stderr=output,
+                                       creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        for _ in range(100):
+            if server_ready(url):
+                break
+            if process.poll() is not None:
+                print(f'El servidor no pudo iniciar. Consulta {log}')
+                return 1
+            sleep(.2)
+        else:
+            print(f'El servidor tardó en responder. Consulta {log}')
+            return 1
+    webbrowser.open(url)
+    return 0
 
 
 def configured(name, prompt, default):
@@ -60,27 +92,33 @@ def open_when_ready(server, url):
 
 def main():
     try:
-        if sys.argv[1:] not in ([], ['--configurar']):
+        args = sys.argv[1:]
+        if args not in ([], ['--configurar'], ['--servidor']):
             raise ValueError('La opción disponible es --configurar.')
-        print('Conexión a MySQL del Hospital Universitario')
-        settings = settings_from_operator(manual='--configurar' in sys.argv)
-        service = HospitalService(settings)
-        service.validate_schema()
+        host = '127.0.0.1'
         port = int(os.environ.get('HOSPITAL_WEB_PORT', '8765'))
         if not 1024 <= port <= 65535:
             raise ValueError('El puerto web debe estar entre 1024 y 65535.')
-    except (ServiceError, ValueError, EOFError) as error:
+        url = f'http://{host}:{port}'
+        profile = Path(os.environ.get('HOSPITAL_MYSQL_PROFILE') or desktop_profile_path()).expanduser()
+        if not args and sys.platform == 'win32' and profile.is_file() and not any(
+                name.startswith('HOSPITAL_DB_') for name in os.environ):
+            return start_background(url)
+        print('Conexión a MySQL del Hospital Universitario')
+        settings = settings_from_operator(manual=args == ['--configurar'])
+        service = HospitalService(settings)
+        service.validate_schema()
+    except (ServiceError, ValueError, EOFError, OSError) as error:
         print('No se pudo iniciar el Hospital. Comprueba MySQL, la conexión y el nombre de la base.')
         print(error)
         if isinstance(error, ConnectionProfileError):
             print('Usa ABRIR_HOSPITAL_WEB.bat --configurar para usar otra conexión.')
         return 1
-    host = '127.0.0.1'
-    url = f'http://{host}:{port}'
-    print(f'Abre {url} si el navegador no se abre automáticamente. Presiona Ctrl+C para cerrar.')
     config = uvicorn.Config(create_app(settings), host=host, port=port, access_log=False, proxy_headers=False)
     server = uvicorn.Server(config)
-    Thread(target=open_when_ready, args=(server, url), daemon=True).start()
+    if args != ['--servidor']:
+        print(f'Abre {url} si el navegador no se abre automáticamente. Presiona Ctrl+C para cerrar.')
+        Thread(target=open_when_ready, args=(server, url), daemon=True).start()
     server.run()
     return 0 if server.started else 1
 
