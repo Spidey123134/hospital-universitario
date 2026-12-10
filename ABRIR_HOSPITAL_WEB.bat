@@ -17,7 +17,7 @@ if errorlevel 1 (
     "%ENTORNO%" -m pip install -r requirements-web.txt
     if errorlevel 1 goto error
 )
-"%ENTORNO%" -m app_web
+"%ENTORNO%" -m app_web %*
 if errorlevel 1 goto error
 exit /b 0
 

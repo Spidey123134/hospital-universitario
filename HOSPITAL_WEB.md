@@ -4,7 +4,7 @@
 
 1. Instala Python 3.10 o posterior y arranca MySQL Server.
 2. Haz doble clic en **ABRIR_HOSPITAL_WEB.bat**. En el primer arranque descarga las dependencias de Python. Las fuentes, los estilos y los scripts de la interfaz se sirven localmente.
-3. Acepta o cambia los datos que pide la consola. La contraseña de MySQL se escribe en la consola y se mantiene en la memoria del proceso. El navegador abre `http://127.0.0.1:8765`. Inicia sesión con tu cuenta del hospital.
+3. En el equipo que ya tiene la conexión protegida de escritorio, el iniciador la usa automáticamente y abre `http://127.0.0.1:8765`. Inicia sesión con tu cuenta del hospital. En un equipo sin ese archivo, la consola solicita los datos de MySQL. Usa `ABRIR_HOSPITAL_WEB.bat --configurar` para abrir otra base manualmente.
 
 Para usar la copia académica distribuida, importa [el SQL de exposición](entrega_base/hospital_universitario_exposicion.sql) en un **esquema nuevo**, indica `hospital_universitario_exposicion` al iniciar y crea su primera cuenta desde el enlace de acceso. Para cerrar el servidor usa Ctrl+C en la consola. El acceso queda en esta computadora por defecto. La versión de escritorio sigue disponible en **ABRIR_HOSPITAL.bat**.
 
