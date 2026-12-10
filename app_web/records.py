@@ -1,16 +1,14 @@
 """Registros de apoyo, formularios por registro e informes con permisos originales."""
-import csv
-from io import StringIO
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 
 from app_hospital.catalog import ACCESS_READONLY, DELETE_MODES, LABELS, NOTES, REPORTS, TABLES, TABLE_GROUPS, WORKFLOWS
 from app_hospital.db import ServiceError, quote
 from app_hospital.medical_access import record_scope
 
-from .common import GuardedRoute, allow, form_values, label, local_path, page, redirect, svc
+from .common import GuardedRoute, allow, csv_download, form_values, label, local_path, page, redirect, svc
 
 router = APIRouter(route_class=GuardedRoute)
 MAJOR = {
@@ -67,22 +65,6 @@ def _record(service, table, params):
     return item, keys
 
 
-def _csv(columns, rows, title):
-    stream = StringIO()
-    writer = csv.writer(stream)
-    writer.writerow([label(name) for name in columns])
-    for row in rows:
-        cells = []
-        for name in columns:
-            value = row.get(name)
-            if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
-                value = "'"+value
-            cells.append(value)
-        writer.writerow(cells)
-    return Response('\ufeff'+stream.getvalue(), media_type='text/csv; charset=utf-8',
-                    headers={'Content-Disposition': f'attachment; filename="{title}.csv"'})
-
-
 @router.get('/registros')
 def directory(request: Request):
     service = svc(request)
@@ -101,7 +83,7 @@ def listing(request: Request, table: str, q: str = '', offset: int = 0, exportar
     fields = service.columns(table)
     columns = result['columns']
     if exportar:
-        return _csv(columns, result['rows'], table)
+        return csv_download(columns, result['rows'], table)
     visible = SHORT_COLUMNS.get(table) or tuple(c['name'] for c in fields if not c.get('generated')
                                                and not c.get('sensitive') and not c['name'].endswith('_id'))[:6]
     visible = tuple(key for key in visible if key in columns) or tuple(columns[:4])
@@ -323,5 +305,5 @@ def report(request: Request, name: str, q: str = '', offset: int = 0, exportar: 
     allow(service, 'read', 'report:'+name)
     data = service.report(name,limit=25,offset=offset,search=q)
     if exportar:
-        return _csv(data['columns'], data['rows'], name)
+        return csv_download(data['columns'], data['rows'], name)
     return page(request, 'report.html', REPORTS[name][0], result=data, q=q)

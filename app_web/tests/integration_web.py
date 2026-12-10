@@ -1,6 +1,7 @@
 """Comprueba tareas del navegador contra un esquema académico temporal."""
 from argparse import ArgumentParser
 from contextlib import contextmanager
+from csv import DictReader
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -97,6 +98,13 @@ def browser_checks(url, service, password, doctor, captures):
     def save(tab):
         tab.get_by_role('button', name='Guardar', exact=True).click()
 
+    def download_rows(tab, name, filename):
+        with tab.expect_download() as pending:
+            tab.get_by_role('link', name=name, exact=True).click()
+        download = pending.value
+        assert download.suggested_filename == filename
+        return list(DictReader(download.path().read_text(encoding='utf-8-sig').splitlines(keepends=True)))
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel='msedge', headless=True)
         client = browser.new_context(viewport={'width':1366,'height':768})
@@ -172,8 +180,16 @@ def browser_checks(url, service, password, doctor, captures):
         expect(tab.locator('[name=dia]')).to_have_value(date.today().isoformat())
         tab.goto(url+'/citas?'+urlencode(dict(agenda_params, dia=appointment_day, mes=appointment_day.strftime('%Y-%m'))))
         expect(tab.get_by_role('link', name=f'{appointment_day:%d/%m/%Y}, 1 registros')).to_be_visible()
+        appointments = download_rows(tab, 'Exportar página a CSV', 'citas.csv')
+        assert [row['Motivo'] for row in appointments] == ['Revisión académica']
+        tab.goto(url+'/citas?offset=25')
+        page_patients = tab.locator('[data-tour="activity-list"] h2').all_text_contents()
+        assert page_patients
+        assert [row['Paciente'] for row in download_rows(tab, 'Exportar página a CSV', 'citas.csv')] == page_patients
         tab.goto(url+record_path)
         tab.locator('details > summary').filter(has_text='Citas').first.click()
+        patient_appointments = download_rows(tab, 'Exportar CSV de Citas', f'expediente-{patient_id}-citas.csv')
+        assert [row['Motivo'] for row in patient_appointments] == ['Revisión académica']
         tab.get_by_role('link',name='Ver citas',exact=True).first.click()
         tab.get_by_role('link',name='Registrar consulta',exact=True).click()
         expect(tab.locator('[name=tipo]')).to_have_value('PROGRAMADA')
@@ -192,6 +208,9 @@ def browser_checks(url, service, password, doctor, captures):
         expect(tab.get_by_role('status')).to_contain_text('guardado')
         expect(tab.get_by_role('heading',name=medicine['principio_activo'],exact=False)).to_be_visible()
         expect(tab.get_by_text('0 de 1 entregadas · 1 pendientes')).to_be_visible()
+        tab.goto(url+f'/atencion?paciente_id={patient_id}&tipo=PROGRAMADA')
+        consultations = download_rows(tab, 'Exportar página a CSV', 'consultas.csv')
+        assert [row['Motivo'] for row in consultations] == ['Consulta académica']
 
         doctor_client = browser.new_context(viewport={'width':1024,'height':768})
         physician = doctor_client.new_page()
@@ -213,6 +232,10 @@ def browser_checks(url, service, password, doctor, captures):
             outside=cur.fetchone()['paciente_id']
         denied=physician.goto(url+f'/pacientes/{outside}')
         assert denied.status in (403, 404, 422)
+        assert physician.request.get(url+f'{record_path}/exportar/facturas').status == 404
+        assert physician.request.get(url+f'/pacientes/{outside}/exportar/consultas').status in (403, 404, 422)
+        outside_export = physician.request.get(url+f'/atencion?paciente_id={outside}&exportar=1')
+        assert outside_export.ok and len(outside_export.text().splitlines()) == 1
         assert not uncaught, uncaught
 
         tab.goto(url+'/')

@@ -45,6 +45,7 @@
 </form>
 </details>
 {% if calendar %}{{ month_grid(calendar, change) }}{% endif %}
+{% if result.rows %}<p><a href="{{ change(exportar=1) }}">Exportar página a CSV</a></p>{% endif %}
 <section aria-label="{{ title }}" data-tour="activity-list">
     {% for item in result.rows %}
     <article class="card">

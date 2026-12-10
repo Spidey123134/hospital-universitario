@@ -1,7 +1,9 @@
 """Sesiones, permisos, respuestas y protección común de formularios."""
 from collections import OrderedDict
+import csv
 from dataclasses import dataclass, field
 from hmac import compare_digest
+from io import StringIO
 from pathlib import Path
 from secrets import token_urlsafe
 from threading import Lock
@@ -13,7 +15,7 @@ from fastapi.routing import APIRoute
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from markupsafe import Markup
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, Response
 
 from app_hospital.db import HospitalService, ServiceError
 
@@ -148,6 +150,22 @@ def display(value):
         from datetime import datetime
         return value.strftime('%d/%m/%Y %H:%M' if isinstance(value, datetime) else '%d/%m/%Y')
     return value
+
+
+def csv_download(columns, rows, title):
+    stream = StringIO()
+    writer = csv.writer(stream)
+    writer.writerow([label(name) for name in columns])
+    for row in rows:
+        cells = []
+        for name in columns:
+            value = row.get(name)
+            if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+                value = "'"+value
+            cells.append(value)
+        writer.writerow(cells)
+    return Response('\ufeff'+stream.getvalue(), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{title}.csv"'})
 
 
 templates.env.globals.update(guard=guard, label=label, display=display, urlencode=urlencode)

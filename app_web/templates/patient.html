@@ -28,8 +28,12 @@
 {% for key, part in data.sections.items() %}
 <details class="card" {% if key=='diagnosticos' and part.rows %}open{% endif %}>
   <summary>{{ section_labels[key] }} <span class="pill">{{ part.total }}</span></summary>
-  {% if key in create_actions and can('create',create_actions[key]) %}
-  <p><a href="/registros/{{ create_actions[key] }}/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Agregar {{ section_labels[key]|lower }}</a></p>
+  {% set can_add = key in create_actions and can('create',create_actions[key]) %}
+  {% if can_add or part.rows %}
+  <div class="actions">
+    {% if can_add %}<a href="/registros/{{ create_actions[key] }}/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Agregar {{ section_labels[key]|lower }}</a>{% endif %}
+    {% if part.rows %}<a href="{{ return_url }}/exportar/{{ key }}" aria-label="Exportar CSV de {{ section_labels[key] }}">Exportar CSV</a>{% endif %}
+  </div>
   {% endif %}
   {% if part.rows %}
   <div class="table-wrap"><table><thead><tr>{% for col in part.columns if not col.endswith('_id') %}<th>{{ label(col) }}</th>{% endfor %}

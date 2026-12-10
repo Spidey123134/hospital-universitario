@@ -8,7 +8,7 @@ from app_hospital.patient_search import (
 )
 from app_hospital.patient_views import SECTION_LABELS
 
-from .common import GuardedRoute, allow, local_path, page, redirect, svc
+from .common import GuardedRoute, allow, csv_download, local_path, page, redirect, svc
 
 router = APIRouter(route_class=GuardedRoute)
 
@@ -43,6 +43,17 @@ def patient(request: Request, patient_id: int):
     data = service.patient_record(patient_id)
     return page(request, 'patient.html', data['patient']['nombre_completo'], data=data, section_labels=SECTION_LABELS,
                 can=service.can, back=local_path(request.query_params.get('volver'), '/pacientes'))
+
+
+@router.get('/pacientes/{patient_id}/exportar/{section}')
+def export_patient_section(request: Request, patient_id: int, section: str):
+    service = svc(request)
+    allow(service, 'read', 'patient_record')
+    part = service.patient_record(patient_id)['sections'].get(section)
+    if part is None:
+        raise HTTPException(404, 'No se encontró esa sección del expediente.')
+    columns = [col for col in part['columns'] if not col.endswith('_id')]
+    return csv_download(columns, part['rows'], f'expediente-{patient_id}-{section}')
 
 
 @router.api_route('/pacientes/{patient_id}/estado/{action}', methods=['GET', 'POST'])

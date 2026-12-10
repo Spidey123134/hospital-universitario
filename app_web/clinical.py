@@ -10,7 +10,7 @@ from app_hospital.db import ServiceError, _STUDY_RECORDS
 from app_hospital.medical_access import append_scope, record_scope
 from app_hospital.read_models import clinical_calendar_counts
 
-from .common import GuardedRoute, allow, form_values, local_path, page, redirect, svc
+from .common import GuardedRoute, allow, csv_download, form_values, local_path, page, redirect, svc
 
 router = APIRouter(route_class=GuardedRoute)
 PAGE_SIZE = 25
@@ -61,12 +61,14 @@ def _calendar(month, selected, count):
 @router.get('/citas')
 def appointments(request: Request, q: str = '', dia: str = '', estado: str = '',
                  medico_id: int | None = None, paciente_id: int | None = None,
-                 offset: int = 0, mes: str = ''):
+                 offset: int = 0, mes: str = '', exportar: bool = False):
     service = svc(request)
     allow(service, 'read', 'citas')
     args = dict(search=q, estado=estado or None, medico_id=medico_id, paciente_id=paciente_id)
     result = service.clinical_activity('citas', desde=dia or None, hasta=dia or None,
                                        limit=PAGE_SIZE, offset=_offset(offset), **args)
+    if exportar:
+        return csv_download([col for col in result['columns'] if not col.endswith('_id')], result['rows'], 'citas')
     calendar_data = None
     if mes:
         count = clinical_calendar_counts(service, 'citas', **args)
@@ -90,12 +92,14 @@ def appointments(request: Request, q: str = '', dia: str = '', estado: str = '',
 
 @router.get('/atencion')
 def consultations(request: Request, q: str = '', dia: str = '', tipo: str = '',
-                  paciente_id: int | None = None, offset: int = 0):
+                  paciente_id: int | None = None, offset: int = 0, exportar: bool = False):
     service = svc(request)
     allow(service, 'read', 'consultas')
     result = service.clinical_activity('consultas', search=q, desde=dia or None, hasta=dia or None,
                                        tipo=tipo or None, paciente_id=paciente_id,
                                        limit=PAGE_SIZE, offset=_offset(offset))
+    if exportar:
+        return csv_download([col for col in result['columns'] if not col.endswith('_id')], result['rows'], 'consultas')
     return _view(request, 'clinical_activity.html', 'Atención médica', service, result=result, q=q,
                  q_label='Paciente, expediente o motivo', kind='consultas', dia=dia,
                  paciente_id=paciente_id, labels=CONSULTATION_TYPES, selected=tipo,
