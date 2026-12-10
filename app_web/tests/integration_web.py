@@ -130,6 +130,19 @@ def browser_checks(url, service, password, doctor, captures):
         tab.goto(url+'/pacientes?q=WEB-VERIF-01')
         tab.get_by_role('link',name='Alma Prueba Luna Ríos').click()
         expect(tab.get_by_role('link', name='Volver a pacientes')).to_have_attribute('href', '/pacientes?q=WEB-VERIF-01')
+        tab.get_by_role('link', name='Dar de baja', exact=True).click()
+        expect(tab.get_by_text('WEB-VERIF-01', exact=False)).to_be_visible()
+        tab.get_by_role('link', name='Cancelar', exact=True).click()
+        expect(tab.get_by_text('Activo', exact=True)).to_be_visible()
+        tab.get_by_role('link', name='Dar de baja', exact=True).click()
+        tab.get_by_role('button', name='Dar de baja', exact=True).click()
+        expect(tab.get_by_role('status')).to_have_text('Paciente dado de baja.')
+        expect(tab.get_by_text('Inactivo', exact=True)).to_be_visible()
+        expect(tab.get_by_role('link', name='Agendar cita', exact=True)).to_have_count(0)
+        tab.get_by_role('link', name='Reactivar', exact=True).click()
+        tab.get_by_role('button', name='Reactivar', exact=True).click()
+        expect(tab.get_by_role('status')).to_have_text('Paciente reactivado.')
+        expect(tab.get_by_role('link', name='Volver a pacientes')).to_have_attribute('href', '/pacientes?q=WEB-VERIF-01')
         tab.get_by_role('link',name='Agendar cita',exact=True).click()
         with service._connection() as connection, connection.cursor() as cursor:
             cursor.execute('SELECT nombre,apellido_paterno,apellido_materno FROM personal WHERE personal_id=%s', (doctor,))
@@ -171,6 +184,8 @@ def browser_checks(url, service, password, doctor, captures):
         assume = physician.goto(url+record_path)
         assert assume.status == 200
         expect(physician.locator('h1')).to_have_text('Alma Prueba Luna Ríos')
+        expect(physician.get_by_role('link', name='Dar de baja', exact=True)).to_have_count(0)
+        assert physician.goto(url+f'{record_path}/estado/baja').status == 403
         assert physician.get_by_role('navigation',name='Navegación principal').get_by_text('Cobros').count() == 0
         assert physician.goto(url+'/cobros').status == 403
         assert physician.goto(url+'/administracion/usuarios').status == 403

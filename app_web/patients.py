@@ -1,5 +1,7 @@
 """Pacientes y expediente. Los filtros y el alcance viven en el servicio original."""
-from fastapi import APIRouter, Request
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, HTTPException, Request
 
 from app_hospital.patient_search import (
     APPOINTMENT_LABELS, PAYMENT_LABELS, SECTION_TABLES, STATUS_LABELS, search_patients,
@@ -41,3 +43,32 @@ def patient(request: Request, patient_id: int):
     data = service.patient_record(patient_id)
     return page(request, 'patient.html', data['patient']['nombre_completo'], data=data, section_labels=SECTION_LABELS,
                 can=service.can, back=local_path(request.query_params.get('volver'), '/pacientes'))
+
+
+@router.api_route('/pacientes/{patient_id}/estado/{action}', methods=['GET', 'POST'])
+def patient_status(request: Request, patient_id: int, action: str, volver: str = ''):
+    if action not in ('baja', 'reactivar'):
+        raise HTTPException(404, 'No se encontró esa acción.')
+    service = svc(request)
+    allow(service, 'read', 'patient_record')
+    allow(service, 'update', 'pacientes')
+    active = action == 'reactivar'
+    if not active:
+        allow(service, 'delete', 'pacientes')
+
+    person = service.patient_record(patient_id)['patient']
+    back = f'/pacientes/{patient_id}'
+    if volver:
+        back += '?' + urlencode({'volver': local_path(volver, '/pacientes')})
+    if bool(person['activo']) == active:
+        return redirect(back)
+    if request.method == 'POST':
+        keys = {'paciente_id': patient_id}
+        if active:
+            service.update('pacientes', keys, {'activo': 1})
+        else:
+            service.delete('pacientes', keys)
+        request.state.web.message = 'Paciente reactivado.' if active else 'Paciente dado de baja.'
+        return redirect(back)
+    return page(request, 'patient_status.html', 'Reactivar' if active else 'Dar de baja',
+                person=person, active=active, back=back)

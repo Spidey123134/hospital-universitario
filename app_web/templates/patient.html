@@ -18,7 +18,12 @@
   {% for field in ['expediente_clinico','fecha_nacimiento','telefono','email','domicilio','sexo','fecha_registro'] %}
   <div><dt>{{ label(field) }}</dt><dd>{{ display(person[field]) }}</dd></div>{% endfor %}
   <div><dt>Estado</dt><dd>{{ 'Activo' if person.activo else 'Inactivo' }}</dd></div>
-</dl></section>
+</dl>
+{% if can('update','pacientes') and (not person.activo or can('delete','pacientes')) %}
+  {% set action = 'baja' if person.activo else 'reactivar' %}
+  <div class="actions"><a class="button secondary" href="{{ return_url }}/estado/{{ action }}?{{ urlencode({'volver': back}) }}">{{ 'Dar de baja' if person.activo else 'Reactivar' }}</a></div>
+{% endif %}
+</section>
 {% set create_actions={'contactos':'contactos_emergencia','polizas':'polizas','alergias':'alergias_paciente'} %}
 {% for key, part in data.sections.items() %}
 <details class="card" {% if key=='diagnosticos' and part.rows %}open{% endif %}>
