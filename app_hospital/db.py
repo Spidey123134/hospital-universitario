@@ -787,14 +787,41 @@ class HospitalService:
             raise ServiceError(NOTES[table])
         clean = self._values(table, values, "create")
         with self._connection(transaction=True) as conn, conn.cursor() as cur:
-            require_write_scope(self, cur, table, clean)
-            self._validate_create(cur, table, clean)
-            names = list(clean)
-            cur.execute("INSERT INTO " + quote(table) + " (" + ",".join(map(quote, names)) + ") VALUES (" + ",".join(["%s"] * len(names)) + ")", [clean[n] for n in names])
-            result = {"lastrowid": cur.lastrowid, "affected": cur.rowcount}
-            if table == "consultas" and clean.get("cita_id"):
-                cur.execute("UPDATE citas SET estado='ATENDIDA' WHERE cita_id=%s", (clean["cita_id"],))
-            return result
+            return self._insert_record(cur, table, clean)
+
+    def _insert_record(self, cur, table, clean):
+        require_write_scope(self, cur, table, clean)
+        self._validate_create(cur, table, clean)
+        names = list(clean)
+        cur.execute("INSERT INTO " + quote(table) + " (" + ",".join(map(quote, names)) + ") VALUES (" + ",".join(["%s"] * len(names)) + ")", [clean[n] for n in names])
+        result = {"lastrowid": cur.lastrowid, "affected": cur.rowcount}
+        if table == "consultas" and clean.get("cita_id"):
+            cur.execute("UPDATE citas SET estado='ATENDIDA' WHERE cita_id=%s", (clean["cita_id"],))
+        return result
+
+    def prescribe(self, prescription, medicine):
+        """Guarda la receta y su primer medicamento en la misma transacción."""
+        self._authorize('create', 'recetas')
+        self._authorize('create', 'receta_detalle')
+        recipe = self._values('recetas', prescription, 'create')
+        with self._connection(transaction=True) as conn, conn.cursor() as cur:
+            recipe_id = self._insert_record(cur, 'recetas', recipe)['lastrowid']
+            line = self._values('receta_detalle', {**medicine, 'receta_id': recipe_id, 'renglon': 1}, 'create')
+            self._insert_record(cur, 'receta_detalle', line)
+        return recipe_id
+
+    def prescribe_another(self, recipe_id, medicine):
+        self._authorize('create', 'receta_detalle')
+        recipe_id = self._keys('recetas', {'receta_id': recipe_id})['receta_id']
+        with self._connection(transaction=True) as conn, conn.cursor() as cur:
+            cur.execute('SELECT receta_id FROM recetas WHERE receta_id=%s FOR UPDATE', (recipe_id,))
+            if cur.fetchone() is None:
+                raise ServiceError('No se encontró la receta.')
+            require_record_scope(self, cur, 'recetas', 'receta_id', recipe_id, own=True)
+            cur.execute('SELECT COALESCE(MAX(renglon),0)+1 AS next_line FROM receta_detalle WHERE receta_id=%s', (recipe_id,))
+            line = self._values('receta_detalle', {**medicine, 'receta_id': recipe_id,
+                                                 'renglon': cur.fetchone()['next_line']}, 'create')
+            self._insert_record(cur, 'receta_detalle', line)
 
     def _validate_create(self, cur, table, values):
         if table == "consultas" and values.get("cita_id"):

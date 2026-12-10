@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block content %}
+<p><a href="{{ back }}">← Citas</a></p>
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<section class="card">
+    <h2>{{ appointment.paciente }}</h2>
+    <p>{{ appointment.medico }} · {{ appointment.inicio.strftime('%d/%m/%Y a las %H:%M') }}</p>
+</section>
+<form method="post" class="card form-stack" data-unsaved>
+    {{ guard() }}
+    <input type="hidden" name="volver" value="{{ back }}">
+    <div>
+        <label for="nuevo-horario">Nueva fecha y hora
+            <input id="nuevo-horario" type="datetime-local" name="inicio" value="{{ new_start }}" step="1" required
+                   aria-describedby="aclaracion-horario{% if form_error %} error-horario{% endif %}"{% if form_error %} aria-invalid="true"{% endif %}>
+        </label>
+        <small id="aclaracion-horario">La duración de la cita se conserva.</small>
+        {% if form_error %}<small id="error-horario" class="field-error" role="alert">{{ form_error }}</small>{% endif %}
+    </div>
+    <div class="actions"><button type="submit">Guardar horario</button><a href="{{ back }}">Cancelar</a></div>
+</form>
+{% endblock %}

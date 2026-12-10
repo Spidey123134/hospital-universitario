@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% from 'clinical_macros.html' import pager %}
+{% block content %}
+<header class="page-heading">
+    <h1>{{ title }}</h1>
+    {% if ver == 'ordenes' and service.can('create', target) %}<a class="button" href="{{ href('/registros/ordenes_procedimiento/nuevo', volver=current) }}">Crear orden</a>{% endif %}
+    {% if ver == 'catalogo' and service.can('create', target) %}<a class="button" href="{{ href('/registros/procedimientos/nuevo', volver=current) }}">Agregar estudio</a>{% endif %}
+</header>
+<div class="actions" aria-label="Vistas de Laboratorio">
+    {% for key, table, label in [('ordenes', 'ordenes_procedimiento', 'Órdenes'), ('resultados', 'resultados_procedimiento', 'Resultados'), ('catalogo', 'procedimientos', 'Catálogo de estudios')] if service.can('read', table) %}
+    <a class="button secondary" href="{{ href('/laboratorio', ver=key) }}"{% if ver == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</div>
+<details class="list-filters" {% if q or (estado and estado != 'pendientes') %}open{% endif %}>
+<summary>Filtrar estudios</summary>
+<form method="get" class="filters" role="search" aria-label="Buscar estudios">
+    <input type="hidden" name="ver" value="{{ ver }}">
+    <label>{{ 'Estudio o clave' if ver == 'catalogo' else 'Estudio, paciente o expediente' }} <input type="search" name="q" value="{{ q }}" maxlength="200"></label>
+    {% if ver == 'ordenes' %}
+    <label>Estado <select name="estado">
+        {% for value, label in [('pendientes', 'Pendientes'), ('todos', 'Todas'), ('SOLICITADA', 'Solicitadas'), ('PROGRAMADA', 'Programadas'), ('REALIZADA', 'Realizadas'), ('CANCELADA', 'Canceladas')] %}
+        <option value="{{ value }}"{% if estado == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select></label>
+    {% endif %}
+    <button type="submit">Buscar</button>
+</form>
+</details>
+<section aria-label="{{ 'Órdenes' if ver == 'ordenes' else 'Resultados' if ver == 'resultados' else 'Catálogo de estudios' }}" data-tour="lab-list">
+{% for item in result.rows %}
+<article class="card">
+    <div class="page-heading">
+        <h2>{{ item.nombre if ver == 'catalogo' else item.estudio }}</h2>
+        {% if ver == 'ordenes' %}<span class="pill">{{ item.estado|capitalize }}</span>{% endif %}
+    </div>
+    {% if ver == 'ordenes' %}
+    <p>Orden {{ item.orden_id }} · {{ item.paciente }} · {{ item.expediente_clinico }}</p>
+    <p><strong>Solicitud</strong> {{ item.fecha_solicitud.strftime('%d/%m/%Y · %H:%M') }}{% if item.fecha_programada %} · <strong>Programada</strong> {{ item.fecha_programada.strftime('%d/%m/%Y · %H:%M') }}{% endif %}</p>
+    {% if item.indicaciones %}<p>{{ item.indicaciones }}</p>{% endif %}
+    {% elif ver == 'resultados' %}
+    <p>Orden {{ item.orden_id }} · {{ item.paciente }} · {{ item.expediente_clinico }} · {{ item.fecha_resultado.strftime('%d/%m/%Y · %H:%M') }}</p>
+    <details{% if request.query_params.get('orden_id') %} open{% endif %}><summary>Leer informe</summary><p>{{ item.informe }}</p></details>
+    {% else %}
+    <p>{{ item.codigo }} · {{ item.tipo|capitalize }} · ${{ item.precio_referencia }}</p>
+    {% endif %}
+    <div class="actions">
+        {% if ver == 'ordenes' %}
+            {% if item.estado in ['SOLICITADA', 'PROGRAMADA'] and service.can('create', 'resultados_procedimiento') %}<a href="{{ href('/registros/resultados_procedimiento/nuevo', orden_id=item.orden_id, volver=current) }}">Registrar resultado</a>{% endif %}
+            {% if item.estado == 'REALIZADA' and service.can('read', 'resultados_procedimiento') %}<a href="{{ href('/laboratorio', ver='resultados', orden_id=item.orden_id) }}">Ver resultado</a>{% endif %}
+        {% endif %}
+        {% if (ver == 'ordenes' and service.can('update', target)) or (ver == 'catalogo' and (service.can('update', target) or service.can('delete', target))) %}
+        {% if ver == 'ordenes' %}
+        <a href="{{ href('/registros/' ~ target ~ '/editar', orden_id=item.orden_id, volver=current) }}">Editar orden</a>
+        {% else %}
+        <a href="{{ href('/registros/' ~ target ~ '/ver', procedimiento_id=item.procedimiento_id, volver=current) }}">Gestionar estudio</a>
+        {% endif %}
+        {% endif %}
+    </div>
+</article>
+{% else %}<p class="empty">No encontramos registros con estos filtros.</p>{% endfor %}
+</section>
+{{ pager(result, change) }}
+{% endblock %}

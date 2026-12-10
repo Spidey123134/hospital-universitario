@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<p><a href="{{ previous }}">Volver a la sección</a></p>
+<div class="actions">
+{% if can_create %}<a class="button" href="/registros/{{ table }}/nuevo">Agregar</a>{% endif %}
+<a href="{{ request.url.include_query_params(exportar=1) }}">Exportar página a CSV</a>
+{% if can_expand %}
+<a href="{{ request.url.include_query_params(todas=0 if all_columns else 1) }}">{{ 'Vista compacta' if all_columns else 'Todas las columnas' }}</a>
+{% endif %}</div>
+<details class="list-filters" {% if q %}open{% endif %}><summary>Filtrar lista</summary>
+<form class="card actions" role="search" method="get">
+  <label>Buscar <input name="q" maxlength="200" value="{{ q }}"></label>
+  {% if all_columns %}<input type="hidden" name="todas" value="1">{% endif %}
+  {% if sort_column %}<input type="hidden" name="orden" value="{{ sort_column }}">
+  <input type="hidden" name="sentido" value="{{ 'desc' if descending else 'asc' }}">{% endif %}
+  <button class="button secondary">Aplicar</button>
+</form></details>
+{% if result.rows %}
+<div class="table-wrap"{% if all_columns %} tabindex="0" role="region" aria-label="{{ title }}"{% endif %}>
+<table><thead><tr>
+  {% for col in columns %}
+  <th scope="col"{% if col == sort_column %} aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}>
+    <a href="{{ request.url.include_query_params(orden=col, sentido='desc' if col == sort_column and not descending else 'asc') }}" title="Ordenar filas de esta página">{{ label(col) }}{% if col == sort_column %} <span aria-hidden="true">{{ '↓' if descending else '↑' }}</span>{% endif %}</a>
+  </th>
+  {% endfor %}<th scope="col">Registro</th></tr></thead>
+<tbody>{% for row in result.rows %}<tr>{% for col in columns %}<td>{{ display(row.get(col)) }}</td>{% endfor %}<td><a href="/registros/{{ table }}/ver?{% for key in keys %}{{ key }}={{ row.get(key)|urlencode }}{% if not loop.last %}&{% endif %}{% endfor %}">Ver detalle</a></td></tr>{% endfor %}</tbody></table></div>
+{% set offset=result.offset %}{% set size=result.limit %}{% set total=result.total %}{% include "pager.html" %}
+{% else %}<p>Sin registros para esta búsqueda.</p>{% endif %}
+{% endblock %}

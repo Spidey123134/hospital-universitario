@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<p><a href="{{ back }}">← Volver</a></p>
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<form method="get" class="filters" role="search">
+    <input type="hidden" name="volver" value="{{ back }}">
+    <label>Nombre o expediente <input type="search" name="q" maxlength="200" value="{{ q }}"></label>
+    <button type="submit">Buscar consulta</button>
+</form>
+{% if choices %}
+<form method="post" class="card form-grid" data-unsaved>
+    {{ guard() }}
+    <input type="hidden" name="q" value="{{ q }}">
+    <input type="hidden" name="volver" value="{{ back }}">
+    <label>Consulta que dio origen al ingreso
+        <select name="consulta_id" required>
+            <option value="">Elige una consulta</option>
+            {% for item in choices %}<option value="{{ item.consulta_id }}"{% if (values.get('consulta_id')|string) == (item.consulta_id|string) %} selected{% endif %}>{{ item.paciente }} · {{ item.expediente_clinico }} · {{ item.fecha_consulta.strftime('%d/%m/%Y %H:%M') }} · {{ item.medico }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Fecha y hora de ingreso <input type="datetime-local" name="fecha_ingreso" value="{{ values.get('fecha_ingreso', '') }}" required></label>
+    <label>Motivo del ingreso <textarea name="motivo" maxlength="250" rows="3" required>{{ values.get('motivo', '') }}</textarea></label>
+    <div class="actions"><button type="submit">Guardar ingreso</button><a href="{{ back }}">Cancelar</a></div>
+</form>
+{% else %}
+<p class="empty">No hay consultas disponibles para registrar un ingreso con esta búsqueda.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block content %}
+<p><a href="/farmacia">← Recetas pendientes</a></p>
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<section class="card">
+    <h2>{{ row.medicamento }} · {{ row.concentracion }}</h2>
+    <p>Receta {{ row.receta_id }} · {{ row.paciente }}{% if row.expediente_clinico %} · {{ row.expediente_clinico }}{% endif %}</p>
+    <p><strong>{{ row.cantidad_pendiente }} pendientes</strong> de {{ row.cantidad_prescrita }} indicadas.</p>
+</section>
+{% if lots %}
+<form method="post" class="card form-grid" data-unsaved>
+    {{ guard() }}
+    <label>Lote <select name="lote_id" required>
+        <option value="">Elige un lote</option>
+        {% for lot in lots %}<option value="{{ lot.lote_id }}"{% if (values.get('lote_id', '')|string) == (lot.lote_id|string) %} selected{% endif %}>{{ lot.numero_lote }} · {{ lot.stock }} disponibles · Caduca {{ lot.fecha_caducidad.strftime('%d/%m/%Y') }}</option>{% endfor %}
+    </select></label>
+    <label>Cantidad a entregar <input type="number" name="cantidad" min="1" max="{{ row.cantidad_pendiente }}" value="{{ values.get('cantidad', '') }}" required></label>
+    <label>Responsable de farmacia <select name="personal_id" required>
+        <option value="">Elige un responsable</option>
+        {% for identifier, label in staff %}<option value="{{ identifier }}"{% if (values.get('personal_id', '')|string) == (identifier|string) %} selected{% endif %}>{{ label.split(' | ', 2)[-1] }}</option>{% endfor %}
+    </select></label>
+    <label>Fecha y hora de entrega <input type="datetime-local" name="fecha" value="{{ values.get('fecha', '') }}" required></label>
+    <div class="actions"><button type="submit">Confirmar entrega</button><a href="/farmacia">Cancelar</a></div>
+</form>
+{% else %}
+<p class="empty">Este medicamento no tiene lotes vigentes con existencias.</p>
+{% endif %}
+{% endblock %}

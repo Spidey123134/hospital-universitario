@@ -1,0 +1,7 @@
+{% if total > size %}
+<nav class="pagination" aria-label="Páginas de resultados">
+  {% if offset > 0 %}<a href="{{ request.url.include_query_params(offset=[0,offset-size]|max) }}">← Anterior</a>{% endif %}
+  <span>{{ offset + 1 }}–{{ [total,offset+size]|min }} de {{ total }}</span>
+  {% if offset+size < total %}<a href="{{ request.url.include_query_params(offset=offset+size) }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><div><a href="/cobros">Volver a cobros</a><h1>Nueva factura</h1></div></header>
+<section class="card section">
+    <form method="post" action="/cobros/nueva">
+        {{ guard() }}
+        {% if patient %}
+            <input type="hidden" name="paciente_id" value="{{ patient.paciente_id }}">
+            <p><strong>{{ patient.nombre }}</strong> · {{ patient.expediente_clinico }}</p>
+        {% else %}
+            <div data-lookup="/referencias/pacientes/paciente_id">
+                <label for="new-invoice-patient">Paciente</label>
+                <input id="new-invoice-patient" type="search" placeholder="Nombre o expediente" autocomplete="off" data-query required>
+                <input name="paciente_id" data-value type="hidden">
+                <div data-results></div>
+            </div>
+        {% endif %}
+        <div class="actions"><button>Crear factura</button><a href="/cobros">Cancelar</a></div>
+    </form>
+</section>
+{% endblock %}

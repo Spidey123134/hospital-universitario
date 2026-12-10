@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+{% set person=data.patient %}{% set pid=person.paciente_id %}{% set return_url='/pacientes/' ~ pid %}
+<div class="actions">
+  <a href="{{ back }}">Volver a pacientes</a>
+  {% if can('update','pacientes') %}<a class="button secondary" href="/registros/pacientes/editar?paciente_id={{ pid }}&volver={{ return_url }}">Editar datos</a>{% endif %}
+  {% if person.activo and can('workflow','agendar_cita') %}<a class="button" href="/operacion/agendar_cita?paciente_id={{ pid }}&volver={{ return_url }}">Agendar cita</a>{% endif %}
+  {% if can('read','facturas') %}<a class="button secondary" href="/cobros?paciente_id={{ pid }}">Ver cobros</a>{% endif %}
+  {% if can('create','consultas') and person.activo %}<a class="button secondary" href="/registros/consultas/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Registrar consulta</a>{% endif %}
+</div>
+{% if data.summary %}<dl class="facts card">
+  {% for key, name in [('consultas_count','Consultas'),('recetas_count','Recetas'),('estudios_count','Estudios'),('hospitalizaciones_abiertas','Estancias abiertas'),('saldo_pendiente','Saldo pendiente')] %}
+  {% if key in data.summary %}<div><dt>{{ name }}</dt><dd>{% if key=='saldo_pendiente' %}$ {{ '%.2f'|format(data.summary[key]) }}{% else %}{{ data.summary[key] }}{% endif %}</dd></div>{% endif %}{% endfor %}
+</dl>{% endif %}
+<section class="card"><h2>Datos del paciente</h2>
+<dl class="facts">
+  {% for field in ['expediente_clinico','fecha_nacimiento','telefono','email','domicilio','sexo','fecha_registro'] %}
+  <div><dt>{{ label(field) }}</dt><dd>{{ display(person[field]) }}</dd></div>{% endfor %}
+  <div><dt>Estado</dt><dd>{{ 'Activo' if person.activo else 'Inactivo' }}</dd></div>
+</dl>
+{% if can('update','pacientes') and (not person.activo or can('delete','pacientes')) %}
+  {% set action = 'baja' if person.activo else 'reactivar' %}
+  <div class="actions"><a class="button secondary" href="{{ return_url }}/estado/{{ action }}?{{ urlencode({'volver': back}) }}">{{ 'Dar de baja' if person.activo else 'Reactivar' }}</a></div>
+{% endif %}
+</section>
+{% set create_actions={'contactos':'contactos_emergencia','polizas':'polizas','alergias':'alergias_paciente'} %}
+{% for key, part in data.sections.items() %}
+<details class="card" {% if key=='diagnosticos' and part.rows %}open{% endif %}>
+  <summary>{{ section_labels[key] }} <span class="pill">{{ part.total }}</span></summary>
+  {% set can_add = key in create_actions and can('create',create_actions[key]) %}
+  {% if can_add or part.rows %}
+  <div class="actions">
+    {% if can_add %}<a href="/registros/{{ create_actions[key] }}/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Agregar {{ section_labels[key]|lower }}</a>{% endif %}
+    {% if part.rows %}<a href="{{ return_url }}/exportar/{{ key }}" aria-label="Exportar CSV de {{ section_labels[key] }}">Exportar CSV</a>{% endif %}
+  </div>
+  {% endif %}
+  {% if part.rows %}
+  <div class="table-wrap"><table><thead><tr>{% for col in part.columns if not col.endswith('_id') %}<th>{{ label(col) }}</th>{% endfor %}
+  {% if key in ('consultas','citas','facturas','recetas') %}<th>Acciones</th>{% endif %}</tr></thead>
+  <tbody>{% for row in part.rows %}<tr>
+  {% for col in part.columns if not col.endswith('_id') %}<td>{{ display(row[col]) }}</td>{% endfor %}
+  {% if key == 'consultas' %}<td><a href="/registros/consultas/ver?consulta_id={{ row.consulta_id }}&volver={{ return_url }}">Ver consulta</a></td>
+  {% elif key == 'citas' %}<td><a href="/citas?paciente_id={{ pid }}">Ver citas</a></td>
+  {% elif key == 'facturas' %}<td><a href="/cobros/{{ row.factura_id }}">Ver factura</a></td>
+  {% elif key == 'recetas' %}<td><a href="/registros/recetas/ver?receta_id={{ row.receta_id }}&volver={{ return_url }}">Ver receta</a></td>{% endif %}
+  </tr>{% endfor %}</tbody></table></div>
+  {% if part.truncated %}<p>Se muestran los primeros {{ part.limit }} registros.</p>{% endif %}
+  {% else %}<p>Sin registros.</p>{% endif %}
+</details>
+{% endfor %}
+{% endblock %}

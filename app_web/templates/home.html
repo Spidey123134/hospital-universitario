@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-heading">
+    <h1>{{ title }}</h1>
+</header>
+{% set access = nav|map(attribute='href')|list %}
+{% if '/pacientes' in access %}
+<section class="home-search" aria-labelledby="home-search-title" data-tour="home-search">
+    <h2 id="home-search-title">Encontrar un paciente</h2>
+    {% if patient_choices %}<form action="/pacientes/elegir" method="get" class="search-box">
+        <label class="visually-hidden" for="home-patient">Paciente</label>
+        <select id="home-patient" name="paciente_id" required>
+          <option value="">Selecciona un paciente</option>
+          {% for patient in patient_choices %}<option value="{{ patient.paciente_id }}">{{ patient.nombre_completo }} · {{ patient.expediente_clinico }}</option>{% endfor %}
+        </select>
+        <button type="submit">Abrir expediente</button>
+    </form>
+    {% endif %}<p><a href="/pacientes">Ver directorio completo</a></p>
+</section>
+{% endif %}
+{% set tasks = [('/citas', 'Citas', 'Revisar la agenda y los próximos horarios.'),
+                ('/atencion', 'Atención médica', 'Consultar atenciones, diagnósticos y recetas.'),
+                ('/hospitalizacion', 'Hospitalización', 'Revisar internados, salidas y camas.'),
+                ('/enfermeria', 'Enfermería', 'Consultar las estancias y las notas del equipo.'),
+                ('/farmacia', 'Farmacia', 'Consultar medicamentos y preparar entregas.'),
+                ('/laboratorio', 'Laboratorio', 'Revisar órdenes y resultados.'),
+                ('/cobros', 'Cobros', 'Buscar facturas, revisar saldos y registrar pagos.')] %}
+{% set visible_tasks = tasks|selectattr('0', 'in', access)|list %}
+{% if visible_tasks %}
+<section class="home-tasks" aria-labelledby="work-title">
+    <h2 id="work-title">Accesos de trabajo</h2>
+    <ul class="shortcut-grid">
+        {% for href, label, description in visible_tasks[:3] %}
+        <li><a href="{{ href }}"><span><strong>{{ label }}</strong><small>{{ description }}</small></span><span class="shortcut-arrow" aria-hidden="true">›</span></a></li>
+        {% endfor %}
+    </ul>
+</section>
+{% elif '/administracion' in access %}
+<p><a class="button" href="/administracion">Abrir administración</a></p>
+{% endif %}
+{% endblock %}

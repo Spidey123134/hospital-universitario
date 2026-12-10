@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>Mi cuenta</h1></header>
+{% if roles %}<p><strong>Roles de tu cuenta</strong> · {{ roles|join(', ') }}</p>{% endif %}
+{% if not read_only %}
+<section class="card">
+<h2>Cambiar contraseña</h2>
+<form method="post" class="fields" data-dirty>
+  {{ guard() }}
+  <label>Contraseña actual <input name="current_password" type="password" required autocomplete="current-password"></label>
+  <label>Nueva contraseña <input name="new_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+  <label>Confirmar contraseña <input name="confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+  <button class="button">Guardar contraseña</button>
+</form>
+</section>
+{% endif %}
+<details class="card"><summary>Mis permisos</summary>
+{% if own_patients %}<p>Puedes consultar tus pacientes vinculados y trabajar con tus propias citas.</p>{% endif %}
+{% for area, tasks in actions.items() if tasks %}
+<h3>{{ area }}</h3>
+<ul>{% for task in tasks %}<li>{{ task }}</li>{% endfor %}</ul>
+{% endfor %}
+<details><summary>Registros que puedes consultar</summary>
+<ul>{% for item in permissions %}
+  <li>{{ item.label }}{% if item.can_create or item.can_update or item.can_delete %} ·
+    {{ ['Agregar' if item.can_create else none, 'Editar' if item.can_update else none,
+        ('Dar de baja' if item.delete_mode == 'deactivate' else 'Eliminar') if item.can_delete else none]
+       |reject('none')|join(', ') }}
+  {% endif %}</li>
+{% endfor %}</ul>
+</details>
+{% if workflows %}
+<details><summary>Otras operaciones permitidas</summary>
+<ul>{% for operation in workflows %}<li><a href="/operacion/{{ operation.name }}">{{ operation.label }}</a></li>{% endfor %}</ul>
+</details>
+{% endif %}
+</details>
+{% endblock %}

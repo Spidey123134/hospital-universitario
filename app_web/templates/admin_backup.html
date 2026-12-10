@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><div><a href="/administracion">Volver a administración</a><h1>Respaldos</h1></div></header>
+{% if created %}<p class="notice success" role="status">La copia {{ created }} está lista. Puedes configurarla como base en el iniciador.</p>{% endif %}
+<section class="section card">
+    <h2>Descargar respaldo</h2>
+    <p>Incluye las tablas, los registros, las cuentas y el historial de cambios de {{ database }}. Guarda el archivo en una carpeta privada.</p>
+    <form method="post" action="/administracion/respaldos/descargar">
+        {{ guard() }}<button>Descargar respaldo</button>
+    </form>
+</section>
+{% if not read_only %}<section class="section card">
+    <h2>Restaurar como copia nueva</h2>
+    <form method="post" action="/administracion/respaldos/restaurar" enctype="multipart/form-data" class="form-grid">
+        {{ guard() }}
+        <label>Archivo de respaldo <input name="respaldo" type="file" accept=".json,application/json" required></label>
+        <label>Nombre de la nueva base <input name="base" value="{{ requested or '' }}" pattern="[A-Za-z][A-Za-z0-9_]{0,63}" maxlength="64" required></label>
+        <label><input name="confirmar" value="1" type="checkbox" required> Crear una base nueva con los datos del respaldo</label>
+        <div class="actions"><button>Restaurar copia</button></div>
+    </form>
+</section>{% endif %}
+{% endblock %}

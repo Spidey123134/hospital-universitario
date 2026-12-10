@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<form method="post" class="card fields">
+    {{ guard() }}
+    <p>{{ 'Vas a reactivar a' if active else 'Vas a dar de baja a' }} <strong>{{ person.nombre_completo }}</strong> ({{ person.expediente_clinico }}).</p>
+    {% if not active %}<p>El expediente conservará su historial. Podrás reactivar al paciente más adelante.</p>{% endif %}
+    <div class="actions">
+        <button type="submit" class="button{% if not active %} danger{% endif %}">{{ title }}</button>
+        <a href="{{ back }}">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

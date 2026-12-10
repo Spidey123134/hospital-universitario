@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading">
+    <div><a href="/administracion">Volver a administración</a><h1>Usuarios y roles</h1></div>
+    {% if not read_only %}<a class="button" href="/administracion/usuarios/nuevo">Crear cuenta</a>{% endif %}
+</header>
+<section class="section">
+    <details class="list-filters" {% if q %}open{% endif %}>
+<summary>Filtrar cuentas</summary>
+<form class="search-box" action="/administracion/usuarios" method="get" role="search">
+        <label for="account-search">Nombre de persona o usuario</label>
+        <input type="search" id="account-search" name="q" value="{{ q }}" maxlength="200">
+        <label for="account-state">Estado</label>
+        <select id="account-state" name="activo">
+            {% for value, label in [('', 'Todas'), ('1', 'Activas'), ('0', 'Inactivas')] %}<option value="{{ value }}" {% if active == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button>Buscar</button>
+    </form>
+</details>
+    {% if data.rows %}
+    <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Usuario</th><th scope="col">Persona</th><th scope="col">Roles</th><th scope="col">Estado</th></tr></thead>
+        <tbody>{% for row in data.rows %}<tr>
+            <td><a href="/administracion/usuarios/{{ row.usuario_id }}">{{ row.nombre_usuario }}</a></td>
+            <td>{{ row.nombre_personal }}</td><td>{{ row.roles.replace('ADMINISTRACION', 'Superusuario') }}</td>
+            <td><span class="pill">{{ 'Activa' if row.activo else 'Inactiva' }}</span></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    <nav class="pagination" aria-label="Páginas de usuarios">
+        {% if data.offset %}<a href="?q={{ q|urlencode }}&activo={{ active }}&offset={{ [0,data.offset-data.limit]|max }}">Anterior</a>{% endif %}
+        <span>{{ data.offset+1 }}–{{ data.offset+(data.rows|length) }} de {{ data.total }}</span>
+        {% if data.offset+(data.rows|length) < data.total %}<a href="?q={{ q|urlencode }}&activo={{ active }}&offset={{ data.offset+data.limit }}">Siguiente</a>{% endif %}
+    </nav>
+    {% else %}<p class="empty">No se encontraron cuentas.</p>{% endif %}
+</section>
+{% endblock %}

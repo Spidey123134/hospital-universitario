@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>{{ title }}</h1></header>
+<form method="post" class="card form-grid" data-dirty>
+  {{ guard() }}
+  {% if new %}
+  <div class="full-width lookup" data-lookup="/opciones/registro/recetas/consulta_id">
+      <label for="prescription-consultation">Consulta</label>
+      <input id="prescription-consultation" data-query type="text" autocomplete="off" value="{{ consultation }}" required>
+      <input data-value type="hidden" name="consulta_id" value="{{ values.get('consulta_id', '') }}">
+      <div data-results class="lookup-results"></div>
+  </div>
+  {% endif %}
+  <label class="full-width">Medicamento
+    <select name="medicamento_id" required>
+      <option value="">Selecciona del catálogo</option>
+      {% for item in medicines %}<option value="{{ item.medicamento_id }}" {% if item.medicamento_id|string == values.get('medicamento_id','')|string %}selected{% endif %}>{{ item.principio_activo }} · {{ item.concentracion }} · {{ item.presentacion }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Dosis <input name="dosis" value="{{ values.get('dosis','') }}" maxlength="100" required></label>
+  <label>Frecuencia <input name="frecuencia" value="{{ values.get('frecuencia','') }}" maxlength="100" required></label>
+  <label>Duración en días <input name="duracion_dias" type="number" min="1" max="65535" value="{{ values.get('duracion_dias','') }}" required></label>
+  <label>Vía de administración <input name="via_administracion" list="vias" value="{{ values.get('via_administracion','') }}" maxlength="50" required></label>
+  <datalist id="vias"><option value="Oral"><option value="Tópica"><option value="Intravenosa"><option value="Intramuscular"><option value="Inhalatoria"></datalist>
+  <label>Cantidad indicada <input name="cantidad_prescrita" type="number" min="1" value="{{ values.get('cantidad_prescrita','') }}" required></label>
+  {% if new %}<details class="full-width" {% if values.get('observaciones') %}open{% endif %}><summary>Observaciones de la receta</summary>
+  <label>Observaciones <textarea name="observaciones" rows="3">{{ values.get('observaciones','') }}</textarea></label></details>{% endif %}
+  <div class="actions"><button class="button">{{ 'Guardar receta' if new else 'Agregar a la receta' }}</button><a href="{{ back }}">Cancelar</a></div>
+</form>
+{% endblock %}

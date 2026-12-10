@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-heading"><h1>Pacientes</h1></header>
+<div class="actions">
+  {% if can_create %}<a class="button" href="/registros/pacientes/nuevo?volver=/pacientes">Registrar paciente</a>{% endif %}
+</div>
+<details class="list-filters" data-tour="patient-search" {% if filters.search or filters.diagnosis or filters.min_age or filters.max_age or filters.status or filters.payment or filters.appointment %}open{% endif %}>
+  <summary>Filtrar pacientes</summary>
+  <form class="card" method="get" action="/pacientes" role="search">
+    <div class="fields">
+      <label>Nombre o expediente <input name="q" value="{{ filters.search }}" maxlength="200"></label>
+      {% if diagnosis_access %}<label>Diagnóstico <select name="diagnosis">
+        <option value="">Cualquiera</option>
+        {% if filters.diagnosis and filters.diagnosis not in diagnoses|map(attribute='codigo')|list %}<option selected value="{{ filters.diagnosis }}">{{ filters.diagnosis }}</option>{% endif %}
+        {% for item in diagnoses|sort(attribute='descripcion') %}<option value="{{ item.codigo }}" {% if filters.diagnosis==item.codigo %}selected{% endif %}>{{ item.descripcion }}</option>{% endfor %}
+      </select></label>{% endif %}
+      <label>Edad mínima <input name="min_age" type="number" min="0" max="130" value="{{ filters.min_age }}"></label>
+      <label>Edad máxima <input name="max_age" type="number" min="0" max="130" value="{{ filters.max_age }}"></label>
+      <label>Estado <select name="status">{% for text, value in status_options.items() %}<option value="{{ value }}" {% if filters.status==value %}selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+      {% if payment_access %}<label>Facturación <select name="payment">{% for text, value in payment_options.items() %}<option value="{{ value }}" {% if filters.payment==value %}selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
+      {% if appointment_access %}<label>Citas <select name="appointment">{% for text, value in appointment_options.items() %}<option value="{{ value }}" {% if filters.appointment==value %}selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>{% endif %}
+    </div>
+    <div class="actions"><button class="button">Aplicar filtros</button><a href="/pacientes">Limpiar</a></div>
+  </form>
+</details>
+<h2>Resultados <span class="pill">{{ result.total }}</span></h2>
+{% if result.rows %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Paciente</th><th>Expediente</th><th>Edad</th><th>Estado</th>{% if filters.diagnosis %}<th>Diagnóstico</th>{% endif %}{% if filters.payment %}<th>Facturas</th>{% endif %}{% if filters.appointment %}<th>Cita</th>{% endif %}</tr></thead>
+  <tbody>{% for row in result.rows %}<tr>
+    <td><a href="/pacientes/{{ row.paciente_id }}{% if request.url.query %}?volver={{ (request.url.path ~ '?' ~ request.url.query)|urlencode }}{% endif %}">{{ row.nombre_completo }}</a></td><td>{{ row.expediente_clinico }}</td><td>{{ display(row.edad) }}</td>
+    <td><span class="pill">{{ 'Activo' if row.activo else 'Inactivo' }}</span></td>
+    {% if filters.diagnosis %}<td>{{ display(row.diagnostico) }}</td>{% endif %}
+    {% if filters.payment %}<td>{{ row.facturas }}</td>{% endif %}
+    {% if filters.appointment %}<td>{{ display(row.cita) }}</td>{% endif %}
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% set offset=result.offset %}{% set size=result.limit %}{% set total=result.total %}
+{% include "pager.html" %}
+{% else %}<p>No hay pacientes que coincidan con la búsqueda.</p>{% endif %}
+{% endblock %}
