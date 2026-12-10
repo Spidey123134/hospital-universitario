@@ -11,7 +11,9 @@
     <a class="button" href="{{ href('/registros/consultas/nuevo', paciente_id=paciente_id, volver=current) }}">Registrar consulta</a>
     {% endif %}
 </header>
-<form method="get" class="filters" role="search" aria-label="Buscar {{ title|lower }}" data-tour="activity-filters">
+<details class="list-filters" data-tour="activity-filters" {% if q or dia or selected or medico_id %}open{% endif %}>
+<summary>Filtrar citas y consultas</summary>
+<form method="get" class="filters" role="search" aria-label="Buscar {{ title|lower }}">
     {% if paciente_id %}<input type="hidden" name="paciente_id" value="{{ paciente_id }}">{% endif %}
     {% if calendar %}<input type="hidden" name="mes" value="{{ calendar.month }}">{% endif %}
     <label>{{ q_label }} <input type="search" name="q" maxlength="200" value="{{ q }}"></label>
@@ -33,6 +35,7 @@
     <button type="submit">Buscar</button>
     {% if q or dia or selected or medico_id %}<a href="{{ href(request.url.path, paciente_id=paciente_id) }}">Limpiar filtros</a>{% endif %}
 </form>
+</details>
 {% if kind == 'citas' %}
 <p><a href="{{ change(mes='' if calendar else month, offset='') }}">{{ 'Ocultar calendario' if calendar else 'Ver calendario' }}</a></p>
 {% endif %}
@@ -67,7 +70,7 @@
         </details>
         <div class="actions">
             {% if service.can('create', 'consulta_diagnosticos') %}<a href="{{ href('/registros/consulta_diagnosticos/nuevo', consulta_id=item.consulta_id, volver=current) }}">Añadir diagnóstico</a>{% endif %}
-            {% if service.can('create', 'recetas') %}<a href="{{ href('/registros/recetas/nuevo', consulta_id=item.consulta_id, volver=current) }}">Emitir receta</a>{% endif %}
+            {% if service.can('create', 'recetas') and service.can('create', 'receta_detalle') %}<a href="{{ href('/recetar', consulta_id=item.consulta_id, volver=current) }}">Emitir receta</a>{% endif %}
             {% if service.can('create', 'ordenes_procedimiento') %}<a href="{{ href('/registros/ordenes_procedimiento/nuevo', consulta_id=item.consulta_id, volver=current) }}">Solicitar estudio</a>{% endif %}
             {% if service.can('create', 'hospitalizaciones') %}<a href="{{ href('/hospitalizacion/ingreso', consulta_id=item.consulta_id, q=item.expediente_clinico, volver=current) }}">Registrar ingreso</a>{% endif %}
         </div>

@@ -10,14 +10,14 @@ Para usar la copia académica distribuida, importa [el SQL de exposición](entre
 
 ## Qué cambió en el flujo
 
-La navegación principal contiene solo las áreas autorizadas. Los nombres de pacientes abren su expediente. Los botones de cita, consulta, cobro y entrega están en la ficha o fila correspondiente. Los filtros avanzados de pacientes se abren cuando hacen falta. Las opciones de mantenimiento e informes quedan en Administración o en su área.
+La navegación principal contiene solo las áreas autorizadas. Desde Inicio puedes elegir un paciente y abrir su expediente. Las áreas abren con sus registros visibles y los filtros se despliegan cuando hacen falta. En los formularios con referencias, **Ver opciones** abre la lista y escribir permite acotarla. Las acciones de cita, consulta, cobro y entrega están junto al registro.
 
 | Tarea | Recorrido de escritorio observado en controles y código | Recorrido web |
 |---|---|---|
 | Expediente | Pacientes → elegir fila → botón Ver expediente | Pacientes → nombre del paciente |
 | Reprogramar | Agenda → elegir fila → Reprogramar cita | Citas → Reprogramar en su fila |
 | Consulta de una cita | Ir a la acción de consulta y seleccionar sus datos | Citas → Registrar consulta prellena la cita, el paciente y el médico |
-| Receta | Elegir el tipo de registro y luego la consulta | Desde la consulta → Emitir receta → Agregar medicamento |
+| Receta | Elegir el tipo de registro y luego la consulta | Desde la consulta → Emitir receta → elegir el medicamento y guardar la receta completa. En Farmacia, el perfil autorizado también puede partir del medicamento |
 | Cobro | Elegir factura → buscar la acción o la pestaña del pago | Cobros → folio → agregar concepto, emitir, pagar o abrir comprobante según estado |
 | Entrega | Operaciones → elegir entrega → buscar receta y renglón | Farmacia → Pendientes → Entregar en la receta correspondiente |
 | Salida prevista | Hospitalización → Próximas salidas → seleccionar paciente | Hospitalización → Salidas previstas → Programar salida junto al paciente |

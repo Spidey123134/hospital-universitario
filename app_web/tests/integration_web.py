@@ -103,12 +103,16 @@ def browser_checks(url, service, password, doctor, captures):
         uncaught = []
         tab.on('pageerror', lambda error: uncaught.append(str(error)))
         sign_in(tab, 'admin_expo')
+        assert tab.locator('#home-patient option').count() > 1
         for title, path in [('Inicio','/'),('Pacientes','/pacientes'),('Citas','/citas'),
                             ('Atención médica','/atencion'),('Hospitalización','/hospitalizacion'),
                             ('Enfermería','/enfermeria'),('Farmacia','/farmacia'),
                             ('Estudios','/laboratorio'),('Cobros','/cobros'),('Administración','/administracion')]:
             result = tab.goto(url+path, wait_until='networkidle')
             assert result.status == 200, (path,result.status)
+            if path in ('/pacientes','/citas','/atencion','/hospitalizacion','/enfermeria','/farmacia','/laboratorio','/cobros'):
+                expect(tab.locator('details.list-filters').first).to_be_visible()
+                assert not tab.locator('details.list-filters[open]').count(), path
             if captures:
                 filename = 'inicio' if path == '/' else path[1:]
                 tab.screenshot(path=str(captures/f'{filename}.png'), animations='disabled')
@@ -131,6 +135,9 @@ def browser_checks(url, service, password, doctor, captures):
             cursor.execute('SELECT nombre,apellido_paterno,apellido_materno FROM personal WHERE personal_id=%s', (doctor,))
             parts = cursor.fetchone()
         doctor_name = ' '.join(part for part in parts.values() if part)
+        chooser = tab.locator('[data-lookup]').filter(has=tab.locator('[name=medico_id]'))
+        chooser.get_by_role('button', name='Ver opciones').click()
+        expect(chooser.locator('[data-results] button').filter(has_text=doctor_name).first).to_be_visible()
         fill_choice(tab, 'medico_id', doctor_name)
         appointment_day = date.today()-timedelta(days=2)
         tab.locator('[name=inicio]').fill(f'{appointment_day}T08:30')
@@ -138,6 +145,7 @@ def browser_checks(url, service, password, doctor, captures):
         tab.locator('[name=motivo]').fill('Revisión académica')
         save(tab)
         expect(tab).to_have_url(url+record_path)
+        tab.locator('details > summary').filter(has_text='Citas').first.click()
         tab.get_by_role('link',name='Ver citas',exact=True).first.click()
         tab.get_by_role('link',name='Registrar consulta',exact=True).click()
         expect(tab.locator('[name=tipo]')).to_have_value('PROGRAMADA')
@@ -145,19 +153,17 @@ def browser_checks(url, service, password, doctor, captures):
         save(tab)
         expect(tab.get_by_role('link',name='Emitir receta')).to_be_visible()
         tab.get_by_role('link',name='Emitir receta').click()
-        tab.locator('[name=observaciones]').fill('Observaciones de la práctica web.')
-        save(tab)
-        expect(tab.get_by_role('link',name='Agregar medicamento')).to_be_visible()
-        tab.get_by_role('link',name='Agregar medicamento').click()
         with service._connection() as connection, connection.cursor() as cursor:
-            cursor.execute('SELECT principio_activo FROM medicamentos ORDER BY medicamento_id LIMIT 1')
-            medicine = cursor.fetchone()['principio_activo']
-        fill_choice(tab, 'medicamento_id', medicine)
-        for field, value in {'renglon':'1','dosis':'Una unidad','frecuencia':'Según indicación',
+            cursor.execute('SELECT medicamento_id, principio_activo FROM medicamentos ORDER BY medicamento_id LIMIT 1')
+            medicine = cursor.fetchone()
+        tab.locator('[name=medicamento_id]').select_option(str(medicine['medicamento_id']))
+        for field, value in {'dosis':'Una unidad','frecuencia':'Según indicación',
                              'duracion_dias':'1','via_administracion':'Oral','cantidad_prescrita':'1'}.items():
             tab.locator(f'[name="{field}"]').fill(value)
-        save(tab)
+        tab.get_by_role('button', name='Guardar receta', exact=True).click()
         expect(tab.get_by_role('status')).to_contain_text('guardado')
+        expect(tab.get_by_role('heading',name=medicine['principio_activo'],exact=False)).to_be_visible()
+        expect(tab.get_by_text('0 de 1 entregadas · 1 pendientes')).to_be_visible()
 
         doctor_client = browser.new_context(viewport={'width':1024,'height':768})
         physician = doctor_client.new_page()
@@ -187,7 +193,7 @@ def browser_checks(url, service, password, doctor, captures):
         tab.keyboard.press('Escape')
         expect(tab.get_by_role('dialog')).to_have_count(0)
         browser.close()
-    print('Playwright: 10 secciones, pacientes, cita, consulta, receta con medicamento, alcance por rol y recorrido.')
+    print('Playwright: 10 secciones, directorio en Inicio, filtros plegados, listas de opciones, cita, consulta, receta y permisos.')
 
 
 def main():

@@ -7,11 +7,15 @@
 {% if '/pacientes' in access %}
 <section class="home-search" aria-labelledby="home-search-title" data-tour="home-search">
     <h2 id="home-search-title">Encontrar un paciente</h2>
-    <form action="/pacientes" method="get" role="search" class="search-box">
-        <label class="visually-hidden" for="home-patient">Nombre o expediente</label>
-        <input type="search" id="home-patient" name="q" placeholder="Nombre o número de expediente" maxlength="120">
-        <button type="submit">Buscar</button>
+    {% if patient_choices %}<form action="/pacientes/elegir" method="get" class="search-box">
+        <label class="visually-hidden" for="home-patient">Paciente</label>
+        <select id="home-patient" name="paciente_id" required>
+          <option value="">Selecciona un paciente</option>
+          {% for patient in patient_choices %}<option value="{{ patient.paciente_id }}">{{ patient.nombre_completo }} · {{ patient.expediente_clinico }}</option>{% endfor %}
+        </select>
+        <button type="submit">Abrir expediente</button>
     </form>
+    {% endif %}<p><a href="/pacientes">Ver directorio completo</a></p>
 </section>
 {% endif %}
 {% set tasks = [('/citas', 'Citas', 'Revisar la agenda y los próximos horarios.'),

@@ -2,9 +2,21 @@
 {% block content %}
 <header class="page-heading"><h1>{{ title }}</h1></header>
 <div class="actions"><a href="{{ back }}">Volver</a>
+{% if table=='consultas' and can_prescribe %}<a class="button" href="/recetar?consulta_id={{ item.consulta_id }}&volver={{ self_url|urlencode }}">Emitir receta</a>{% endif %}
+{% if table=='recetas' and can_prescribe %}<a class="button" href="/recetar?receta_id={{ item.receta_id }}&volver={{ back|urlencode }}">Agregar medicamento</a>{% endif %}
 {% for title, target, key, id in relations %}<a class="button secondary" href="/registros/{{ target }}/nuevo?{{ key }}={{ id }}&volver={{ self_url|urlencode }}">{{ title }}</a>{% endfor %}
 {% if can_edit %}<a class="button secondary" href="/registros/{{ table }}/editar?{{ key_query }}">Editar</a>{% endif %}
 {% if can_remove %}<a href="/registros/{{ table }}/eliminar?{{ key_query }}">Eliminar o desactivar</a>{% endif %}
 </div>
 <section class="card"><dl class="facts">{% for name, value in item.items() %}<div><dt>{{ label(name) }}</dt><dd>{{ display(value) }}</dd></div>{% endfor %}</dl></section>
+{% if prescription_lines is not none %}
+<section><h2>Medicamentos de la receta</h2>
+{% for line in prescription_lines %}<article class="card">
+  <h3>{{ line.principio_activo }} · {{ line.concentracion }}</h3>
+  <p>{{ line.dosis }} · {{ line.frecuencia }} · {{ line.duracion_dias }} días · Vía {{ line.via_administracion }}</p>
+  {% if line.cantidad_entregada is defined %}<p>{{ line.cantidad_entregada }} de {{ line.cantidad_prescrita }} entregadas · {{ line.cantidad_pendiente }} pendientes</p>
+  {% else %}<p>Cantidad indicada: {{ line.cantidad_prescrita }}</p>{% endif %}
+</article>{% else %}<p>Esta receta todavía no tiene medicamentos.</p>{% endfor %}
+</section>
+{% endif %}
 {% endblock %}

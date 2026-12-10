@@ -5,7 +5,9 @@
     {% if can_create %}<a class="button" href="/administracion/medicos/nuevo">Registrar médico</a>{% endif %}
 </header>
 <section class="section">
-    <form class="search-box" action="/administracion/medicos" method="get" role="search">
+    <details class="list-filters" {% if q %}open{% endif %}>
+<summary>Filtrar médicos</summary>
+<form class="search-box" action="/administracion/medicos" method="get" role="search">
         <label for="doctor-search">Nombre, cédula o especialidad</label>
         <input id="doctor-search" name="q" type="search" maxlength="200" value="{{ q }}">
         <label for="doctor-state">Estado</label>
@@ -14,6 +16,7 @@
         </select>
         <button>Buscar</button>
     </form>
+</details>
     {% if data.rows %}
     <div class="table-scroll"><table>
         <thead><tr><th scope="col">Nombre</th><th scope="col">Cédula</th><th scope="col">Especialidades</th><th scope="col">Departamento</th><th scope="col">Estado</th></tr></thead>

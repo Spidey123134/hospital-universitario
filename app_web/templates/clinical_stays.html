@@ -15,6 +15,8 @@
     {% endfor %}
     {% if not nursing %}<a class="button secondary" href="{{ href(request.url.path, ver='salidas', mes=month) }}"{% if ver == 'salidas' %} aria-current="page"{% endif %}>Salidas previstas</a>{% endif %}
 </div>
+<details class="list-filters" {% if q or dia or estado %}open{% endif %}>
+<summary>Filtrar resultados</summary>
 <form method="get" class="filters" role="search" aria-label="Buscar en {{ title|lower }}">
     <input type="hidden" name="ver" value="{{ ver }}">
     {% if calendar %}<input type="hidden" name="mes" value="{{ calendar.month }}">{% endif %}
@@ -32,6 +34,7 @@
     {% if ver == 'salidas' and planning %}<label>Fecha prevista <input type="date" name="dia" value="{{ dia }}"></label>{% endif %}
     <button type="submit">Buscar</button>
 </form>
+</details>
 {% if calendar %}{{ month_grid(calendar, change) }}{% endif %}
 {% if not planning and ver == 'salidas' %}<p>La planificación de salidas aún no está habilitada en esta base.</p>{% endif %}
 {% if ver == 'camas' %}

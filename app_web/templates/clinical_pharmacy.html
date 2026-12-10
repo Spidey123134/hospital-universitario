@@ -13,11 +13,14 @@
     {% if service.can('read', 'dispensaciones') %}<a href="/registros/dispensaciones">Historial de entregas</a>{% endif %}
     {% if service.can('read', 'movimientos_inventario') %}<a href="/registros/movimientos_inventario">Movimientos</a>{% endif %}
 </div>
+<details class="list-filters" {% if q %}open{% endif %}>
+<summary>Filtrar lista</summary>
 <form method="get" class="filters" role="search">
     <input type="hidden" name="ver" value="{{ ver }}">
     <label>{{ 'Paciente o medicamento' if ver == 'pendientes' else 'Medicamento o clave' }} <input type="search" name="q" value="{{ q }}" maxlength="200"></label>
     <button type="submit">Buscar</button>
 </form>
+</details>
 {% if ver == 'stock' and service.can('create', 'medicamentos') %}<p><a href="{{ href('/registros/medicamentos/nuevo', volver=current) }}">Agregar medicamento</a> · <a href="/registros/medicamentos">Editar catálogo</a></p>{% endif %}
 <div class="table-wrapper" data-tour="pharmacy-list"><table>
     {% if ver == 'pendientes' %}
@@ -36,13 +39,15 @@
     {% else %}
     <thead>
     <tr><th scope="col">Medicamento</th><th scope="col">Concentración</th><th scope="col">Presentación</th>
-        {% if service.can('read', 'report:stock') %}<th scope="col">Existencias vigentes</th><th scope="col">Existencias totales</th>{% endif %}</tr>
+        {% if service.can('read', 'report:stock') %}<th scope="col">Existencias vigentes</th><th scope="col">Existencias totales</th>{% endif %}
+        {% if service.can('create', 'recetas') and service.can('create', 'receta_detalle') %}<th scope="col">Receta</th>{% endif %}</tr>
     </thead>
     <tbody>
     {% for item in result.rows %}
     <tr><td><strong>{{ item.principio_activo }}</strong>{% if item.codigo %}<br><small>{{ item.codigo }}</small>{% endif %}</td>
         <td>{{ item.concentracion }}</td><td>{{ item.presentacion }}</td>
-        {% if service.can('read', 'report:stock') %}<td>{{ item.stock_vigente }}</td><td>{{ item.stock_total }}</td>{% endif %}</tr>
+        {% if service.can('read', 'report:stock') %}<td>{{ item.stock_vigente }}</td><td>{{ item.stock_total }}</td>{% endif %}
+        {% if service.can('create', 'recetas') and service.can('create', 'receta_detalle') %}<td><a href="{{ href('/recetar', medicamento_id=item.medicamento_id, volver=current) }}">Recetar</a></td>{% endif %}</tr>
     {% else %}<tr><td colspan="5">No encontramos medicamentos con estos filtros.</td></tr>{% endfor %}
     </tbody>
     {% endif %}

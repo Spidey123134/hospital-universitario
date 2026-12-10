@@ -20,14 +20,24 @@ for (const wrapper of document.querySelectorAll("[data-lookup]")) {
     let pending;
     let controller;
     let revision = 0;
-    results.setAttribute("aria-label", "Resultados de búsqueda");
-    if (results.id) input.setAttribute("aria-controls", results.id);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "button secondary lookup-toggle";
+    toggle.textContent = "Ver opciones ▾";
+    toggle.setAttribute("aria-expanded", "false");
+    input.placeholder ||= "Escribe para filtrar las opciones";
+    results.id ||= "opciones-" + [...document.querySelectorAll("[data-lookup]")].indexOf(wrapper);
+    toggle.setAttribute("aria-controls", results.id);
+    results.setAttribute("aria-label", "Opciones disponibles");
+    input.setAttribute("aria-controls", results.id);
+    input.insertAdjacentElement("afterend", toggle);
 
     function clear() {
         revision += 1;
         clearTimeout(pending);
         controller?.abort();
         results.replaceChildren();
+        toggle.setAttribute("aria-expanded", "false");
     }
 
     function show(text) {
@@ -51,6 +61,7 @@ for (const wrapper of document.querySelectorAll("[data-lookup]")) {
         const url = new URL(wrapper.dataset.lookup, location.origin);
         if (url.origin !== location.origin) return;
         url.searchParams.set("q", term);
+        toggle.setAttribute("aria-expanded", "true");
         show("Buscando…");
         try {
             const response = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
@@ -78,13 +89,20 @@ for (const wrapper of document.querySelectorAll("[data-lookup]")) {
     function schedule() {
         const term = input.value.trim();
         clear();
-        if (term) pending = setTimeout(() => search(term, revision), 200);
+        pending = setTimeout(() => search(term, revision), 160);
     }
 
     input.addEventListener("input", () => {
         value.value = "";
         input.setCustomValidity(input.value.trim() ? "Elige una opción de la lista." : "");
         schedule();
+    });
+    toggle.addEventListener("click", () => {
+        if (toggle.getAttribute("aria-expanded") === "true") clear();
+        else {
+            clear();
+            search("", revision);
+        }
     });
     wrapper.addEventListener("keydown", (event) => {
         const buttons = [...results.querySelectorAll("button")];
@@ -94,7 +112,11 @@ for (const wrapper of document.querySelectorAll("[data-lookup]")) {
         } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             const position = buttons.indexOf(document.activeElement);
             const next = event.key === "ArrowDown" ? buttons[position + 1] : buttons[position - 1] || input;
-            if (!next && document.activeElement === input && input.value.trim() && !value.value) schedule();
+            if (!next && document.activeElement === input) {
+                event.preventDefault();
+                clear();
+                search(value.value ? "" : input.value.trim(), revision);
+            }
             if (next) {
                 event.preventDefault();
                 next.focus();
@@ -134,14 +156,14 @@ for (const form of document.querySelectorAll("form[data-confirm]")) {
 
 const tourSteps = [
     { path: "/", title: "Hospital Universitario", text: "Recorre el sistema desde la búsqueda de un paciente hasta la atención y el cobro. Las pantallas dependen de tu cuenta." },
-    { path: "/", aim: "[data-tour='home-search'], .home-tasks, #main-nav", title: "Inicio", text: "Encuentra a un paciente por nombre o expediente. Los accesos de trabajo reúnen las tareas frecuentes de tu cuenta." },
-    { path: "/pacientes", aim: "[data-tour='patient-search'], form[method='get'], h1", title: "Buscar pacientes", text: "Empieza con un nombre. Si hay varias coincidencias, agrega los filtros de diagnóstico, edad, cita o pago disponibles para tu cuenta." },
+    { path: "/", aim: "[data-tour='home-search'], .home-tasks, #main-nav", title: "Inicio", text: "Elige un paciente de la lista y abre su expediente. También puedes abrir el directorio completo." },
+    { path: "/pacientes", aim: "[data-tour='patient-search'] > summary, h1", title: "Filtrar pacientes", text: "Ya puedes ver la lista. Abre Filtrar pacientes para elegir un diagnóstico o combinar edad, citas y pagos según tu cuenta." },
     { path: "/pacientes", aim: "[data-tour='patient-record'], table tbody td a, h1", title: "Expediente", text: "Pulsa el nombre de una persona para abrir su expediente. Desde allí puedes consultar su información y continuar con una cita o un cobro." },
     { path: "/citas", aim: "[data-tour='activity-filters'], .page-heading, h1", title: "Citas", text: "Busca una cita por persona o fecha. Si alguien pide otro horario, abre la cita y usa Reprogramar cuando la acción esté disponible." },
-    { path: "/atencion", aim: "[data-tour='activity-filters'], .page-heading, h1", title: "Atención médica", text: "Abre una consulta para revisar qué pasó durante la visita. Desde ahí puedes registrar diagnósticos y hacer una receta según tus permisos." },
+    { path: "/atencion", aim: "[data-tour='activity-list'] article:first-child, h1", title: "Atención médica", text: "Cada consulta muestra sus acciones. Al emitir una receta, elige un medicamento del catálogo y escribe cómo se indicó." },
     { path: "/hospitalizacion", aim: "form[role='search'], .page-heading, h1", title: "Hospitalización", text: "Revisa quién está internado y qué camas están disponibles. La salida prevista sirve para organizarse, y confirmar el alta libera la cama." },
     { path: "/enfermeria", aim: "form[role='search'], .page-heading, h1", title: "Enfermería", text: "Encuentra la estancia de la persona. Registra las notas y revisa su cama desde el mismo lugar." },
-    { path: "/farmacia", url: "/farmacia?ver=stock", aim: "form[role='search'], .page-heading, h1", title: "Existencias de farmacia", text: "Escribe parte del nombre del medicamento para encontrar su existencia. Consulta sus lotes para revisar las cantidades y fechas." },
+    { path: "/farmacia", url: "/farmacia?ver=stock", aim: "[data-tour='pharmacy-list'] tbody tr:first-child, h1", title: "Existencias de farmacia", text: "La lista muestra los medicamentos. Cuando tu perfil tiene permiso, puedes ver su existencia o abrir una receta desde el medicamento." },
     { path: "/farmacia", url: "/farmacia?ver=pendientes", aim: "a[href*='/entregar'], [data-tour='pharmacy-sections'], h1", title: "Entregar medicamentos", text: "Abre la receta pendiente, elige el lote y registra la cantidad entregada. La existencia se actualiza con la entrega." },
     { path: "/laboratorio", aim: "form[role='search'], .page-heading, h1", title: "Estudios y laboratorio", text: "Las órdenes muestran qué estudios se pidieron. Abre una orden pendiente para registrar el resultado autorizado." },
     { path: "/cobros", aim: "form[role='search'], .page-heading, h1", title: "Cobros", text: "Busca la factura por folio o paciente. Al abrirla verás los conceptos y cuánto queda por pagar." },

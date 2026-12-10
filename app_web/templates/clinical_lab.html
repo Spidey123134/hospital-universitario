@@ -11,6 +11,8 @@
     <a class="button secondary" href="{{ href('/laboratorio', ver=key) }}"{% if ver == key %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
 </div>
+<details class="list-filters" {% if q or (estado and estado != 'pendientes') %}open{% endif %}>
+<summary>Filtrar estudios</summary>
 <form method="get" class="filters" role="search" aria-label="Buscar estudios">
     <input type="hidden" name="ver" value="{{ ver }}">
     <label>{{ 'Estudio o clave' if ver == 'catalogo' else 'Estudio, paciente o expediente' }} <input type="search" name="q" value="{{ q }}" maxlength="200"></label>
@@ -23,6 +25,7 @@
     {% endif %}
     <button type="submit">Buscar</button>
 </form>
+</details>
 <section aria-label="{{ 'Órdenes' if ver == 'ordenes' else 'Resultados' if ver == 'resultados' else 'Catálogo de estudios' }}" data-tour="lab-list">
 {% for item in result.rows %}
 <article class="card">

@@ -5,13 +5,16 @@
     {% if can_create %}<a class="button" href="/cobros/nueva{% if patient_id %}?paciente_id={{ patient_id }}{% endif %}">Nueva factura</a>{% endif %}
 </header>
 <section class="section" data-tour="billing-list" aria-label="Facturas">
-    <form class="search-box" method="get" action="/cobros" role="search">
+    <details class="list-filters" {% if q %}open{% endif %}>
+<summary>Filtrar facturas</summary>
+<form class="search-box" method="get" action="/cobros" role="search">
         {% if patient_id %}<input type="hidden" name="paciente_id" value="{{ patient_id }}">{% endif %}
         <label for="invoice-search">Paciente, expediente o folio</label>
         <input id="invoice-search" name="q" type="search" value="{{ q }}" maxlength="200">
         <button>Buscar</button>
         {% if patient_id or q %}<a href="/cobros">Ver todas</a>{% endif %}
     </form>
+</details>
     {% if data.rows %}
     <div class="table-scroll">
         <table>

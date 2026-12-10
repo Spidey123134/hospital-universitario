@@ -7,6 +7,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app_hospital.db import HospitalService, ServiceError
 from app_hospital.help_content import FAQ, SCREEN_GUIDES
+from app_hospital.patient_search import search_patients
 
 from .common import COOKIE, ROOT, GuardedRoute, Sessions, form_values, page, redirect, svc
 
@@ -114,7 +115,9 @@ def create_app(settings):
     @access.get('/')
     def home(request: Request):
         service = svc(request)
-        return page(request, 'home.html', 'Inicio', patient_search=service.can('read', 'pacientes'))
+        choices = (search_patients(service, limit=100)['rows']
+                   if service.can('read', 'pacientes') and service.can('read', 'patient_record') else [])
+        return page(request, 'home.html', 'Inicio', patient_choices=choices)
 
     @access.get('/ayuda')
     def help_screen(request: Request):

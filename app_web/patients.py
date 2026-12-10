@@ -6,7 +6,7 @@ from app_hospital.patient_search import (
 )
 from app_hospital.patient_views import SECTION_LABELS
 
-from .common import GuardedRoute, allow, local_path, page, svc
+from .common import GuardedRoute, allow, local_path, page, redirect, svc
 
 router = APIRouter(route_class=GuardedRoute)
 
@@ -19,11 +19,19 @@ def patients(request: Request, q: str = '', diagnosis: str = '', min_age: str = 
     filters = dict(search=q, diagnosis=diagnosis, min_age=min_age, max_age=max_age,
                    status=status, payment=payment, appointment=appointment, offset=offset)
     result = search_patients(service, **filters, limit=25)
+    diagnosis_access = all(service.can('read', t) for t in SECTION_TABLES['consultas'])
+    diagnoses = service.browse('diagnosticos', limit=1000)['rows'] if diagnosis_access else []
     return page(request, 'patients.html', 'Pacientes', result=result, filters=filters,
                 status_options=STATUS_LABELS, payment_options=PAYMENT_LABELS, appointment_options=APPOINTMENT_LABELS,
-                diagnosis_access=all(service.can('read', t) for t in SECTION_TABLES['consultas']),
+                diagnosis_access=diagnosis_access, diagnoses=diagnoses,
                 payment_access=all(service.can('read', t) for t in SECTION_TABLES['facturas']),
                 appointment_access=service.can('read', 'citas'), can_create=service.can('create', 'pacientes'))
+
+
+@router.get('/pacientes/elegir')
+def open_patient(request: Request, paciente_id: int):
+    allow(svc(request), 'read', 'patient_record')
+    return redirect(f'/pacientes/{paciente_id}')
 
 
 @router.get('/pacientes/{patient_id}')

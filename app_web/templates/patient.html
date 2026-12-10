@@ -9,6 +9,10 @@
   {% if can('read','facturas') %}<a class="button secondary" href="/cobros?paciente_id={{ pid }}">Ver cobros</a>{% endif %}
   {% if can('create','consultas') and person.activo %}<a class="button secondary" href="/registros/consultas/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Registrar consulta</a>{% endif %}
 </div>
+{% if data.summary %}<dl class="facts card">
+  {% for key, name in [('consultas_count','Consultas'),('recetas_count','Recetas'),('estudios_count','Estudios'),('hospitalizaciones_abiertas','Estancias abiertas'),('saldo_pendiente','Saldo pendiente')] %}
+  {% if key in data.summary %}<div><dt>{{ name }}</dt><dd>{% if key=='saldo_pendiente' %}$ {{ '%.2f'|format(data.summary[key]) }}{% else %}{{ data.summary[key] }}{% endif %}</dd></div>{% endif %}{% endfor %}
+</dl>{% endif %}
 <section class="card"><h2>Datos del paciente</h2>
 <dl class="facts">
   {% for field in ['expediente_clinico','fecha_nacimiento','telefono','email','domicilio','sexo','fecha_registro'] %}
@@ -17,7 +21,7 @@
 </dl></section>
 {% set create_actions={'contactos':'contactos_emergencia','polizas':'polizas','alergias':'alergias_paciente'} %}
 {% for key, part in data.sections.items() %}
-<details class="card" {% if key in ('consultas','citas','diagnosticos') %}open{% endif %}>
+<details class="card" {% if key=='diagnosticos' and part.rows %}open{% endif %}>
   <summary>{{ section_labels[key] }} <span class="pill">{{ part.total }}</span></summary>
   {% if key in create_actions and can('create',create_actions[key]) %}
   <p><a href="/registros/{{ create_actions[key] }}/nuevo?paciente_id={{ pid }}&volver={{ return_url }}">Agregar {{ section_labels[key]|lower }}</a></p>

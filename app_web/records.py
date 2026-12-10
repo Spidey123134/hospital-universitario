@@ -32,8 +32,7 @@ SHORT_COLUMNS = {
 }
 RELATED = {
     'consultas': (('Registrar diagnóstico', 'consulta_diagnosticos', 'consulta_id'),
-                  ('Emitir receta', 'recetas', 'consulta_id'), ('Solicitar estudio', 'ordenes_procedimiento', 'consulta_id')),
-    'recetas': (('Agregar medicamento', 'receta_detalle', 'receta_id'),),
+                  ('Solicitar estudio', 'ordenes_procedimiento', 'consulta_id')),
     'ordenes_procedimiento': (('Registrar resultado', 'resultados_procedimiento', 'orden_id'),),
 }
 
@@ -121,11 +120,69 @@ def details(request: Request, table: str):
     back = local_path(request.query_params.get('volver'), '/registros/'+table)
     self_url = '/registros/'+table+'/ver?'+urlencode({**identity,'volver':back})
     return page(request, 'record_detail.html', title, item=item, table=table, back=back, self_url=self_url,
+                can_prescribe=service.can('create', 'recetas') and service.can('create', 'receta_detalle'),
+                prescription_lines=_prescription_lines(service, item['receta_id']) if table == 'recetas' else None,
                 key_query=urlencode({**identity,'volver':back}), notes=NOTES.get(table),
                 relations=[(title, target, key, item[key]) for title,target,key in RELATED.get(table,())
                            if item.get(key) is not None and service.can('create', target)],
                 can_edit=any(f['editable_update'] for f in service.columns(table)) and service.can('update',table),
                 can_remove=table in DELETE_MODES and service.can('delete',table), identity=identity)
+
+
+def _prescription_lines(service, recipe_id):
+    if not all(service.can('read', name) for name in ('receta_detalle', 'medicamentos')):
+        return None
+    service._authorize('read', 'receta_detalle')
+    scope, params = record_scope(service, 'receta_detalle', 'rd')
+    deliveries = service.can('read', 'dispensacion_detalle')
+    extra = ', v.cantidad_entregada, v.cantidad_pendiente' if deliveries else ''
+    join = (' JOIN v_recetas_pendientes v ON v.receta_id=rd.receta_id AND v.renglon=rd.renglon'
+            if deliveries else '')
+    with service._connection() as connection, connection.cursor() as cursor:
+        cursor.execute('SELECT rd.*, m.principio_activo, m.concentracion'+extra+
+                       ' FROM receta_detalle rd JOIN medicamentos m ON rd.medicamento_id=m.medicamento_id'+join+
+                       ' WHERE rd.receta_id=%s'+(' AND '+scope if scope else '')+' ORDER BY rd.renglon',
+                       (recipe_id, *params))
+        return cursor.fetchall()
+
+
+@router.api_route('/recetar', methods=['GET', 'POST'])
+def prescribe(request: Request, consulta_id: int | None = None, receta_id: int | None = None,
+              medicamento_id: int | None = None):
+    service = svc(request)
+    allow(service, 'create', 'receta_detalle')
+    if receta_id is None:
+        allow(service, 'create', 'recetas')
+    else:
+        _record(service, 'recetas', {'receta_id': receta_id})
+    back = local_path(request.query_params.get('volver'), '/atencion')
+    values = {'consulta_id': consulta_id or '', 'medicamento_id': medicamento_id or ''}
+    error = ''
+    if request.method == 'POST':
+        values = form_values(request)
+        medicine = {name: values.get(name, '') for name in
+                    ('medicamento_id', 'dosis', 'frecuencia', 'duracion_dias', 'via_administracion', 'cantidad_prescrita')}
+        try:
+            if receta_id is None:
+                receta_id = service.prescribe({'consulta_id': values.get('consulta_id'),
+                                               'observaciones': values.get('observaciones', '')}, medicine)
+            else:
+                service.prescribe_another(receta_id, medicine)
+        except ServiceError as exc:
+            error = str(exc)
+        else:
+            request.state.web.message = 'Medicamento guardado en la receta.'
+            return redirect('/registros/recetas/ver?'+urlencode({'receta_id': receta_id, 'volver': back}))
+    medicines = service.browse('medicamentos', limit=1000)['rows']
+    medicines.sort(key=lambda item: (item['principio_activo'].casefold(), item['concentracion']))
+    selected = values.get('consulta_id')
+    consultation = ''
+    if selected and receta_id is None:
+        options = service.fk_options('recetas', 'consulta_id', str(selected), limit=40)
+        consultation = next((text for key, text in options if str(key) == str(selected)), '')
+    return page(request, 'prescribe.html', 'Emitir receta' if receta_id is None else 'Agregar medicamento',
+                values=values, medicines=medicines, consultation=consultation, new=receta_id is None,
+                back=back, error=error, status_code=422 if error else 200)
 
 
 def _form_fields(service, fields, values, option_path, get_options):
@@ -240,7 +297,7 @@ def _options(options):
 def references(request: Request, table: str, column: str, q: str = ''):
     service = svc(request)
     allow(service, 'reference', table+'.'+column)
-    return _options(service.reference_options(table,column,q,limit=20))
+    return _options(service.reference_options(table,column,q,limit=40 if q else 100))
 
 
 @router.get('/opciones/registro/{table}/{field}')
@@ -248,14 +305,14 @@ def field_choices(request: Request, table: str, field: str, q: str = ''):
     _table(table)
     service = svc(request)
     allow(service, 'create', table)
-    return _options(service.fk_options(table,field,q,limit=20))
+    return _options(service.fk_options(table,field,q,limit=40 if q else 100))
 
 
 @router.get('/opciones/flujo/{name}/{field}')
 def workflow_choices(request: Request, name: str, field: str, q: str = ''):
     service = svc(request)
     allow(service, 'workflow', name)
-    return _options(service.workflow_options(name,field,q,limit=20))
+    return _options(service.workflow_options(name,field,q,limit=40 if q else 100))
 
 
 @router.get('/informes/{name}')

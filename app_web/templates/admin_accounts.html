@@ -5,7 +5,9 @@
     <a class="button" href="/administracion/usuarios/nuevo">Crear cuenta</a>
 </header>
 <section class="section">
-    <form class="search-box" action="/administracion/usuarios" method="get" role="search">
+    <details class="list-filters" {% if q %}open{% endif %}>
+<summary>Filtrar cuentas</summary>
+<form class="search-box" action="/administracion/usuarios" method="get" role="search">
         <label for="account-search">Nombre de persona o usuario</label>
         <input type="search" id="account-search" name="q" value="{{ q }}" maxlength="200">
         <label for="account-state">Estado</label>
@@ -14,6 +16,7 @@
         </select>
         <button>Buscar</button>
     </form>
+</details>
     {% if data.rows %}
     <div class="table-scroll"><table>
         <thead><tr><th scope="col">Usuario</th><th scope="col">Persona</th><th scope="col">Roles</th><th scope="col">Estado</th></tr></thead>
