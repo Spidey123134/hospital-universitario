@@ -37,7 +37,7 @@ La comparación indica pantallas, enlaces y selecciones visibles. Las pruebas no
 | Farmacia | Existencias, lotes, proveedores, pendientes, entrega y movimientos | Entrega real en copia temporal redujo la existencia y el pendiente. Consultas en navegador |
 | Estudios | Órdenes, pendientes, resultados y catálogo | Registro de resultado real en copia temporal. La orden cambió a realizada |
 | Cobros | Facturas, conceptos, medicamentos, emisión, anulación, pagos, saldos, impresión de factura y ticket | Alta, concepto, emisión, pago parcial, saldo y ticket con MySQL temporal |
-| Administración | Directorio, alta de médicos, gestión de usuarios y roles, catálogos, informes CSV, auditoría, restauración | Alta de cuenta, inicio de sesión con rol, baja, activación de auditoría y restauración en un segundo esquema temporal |
+| Administración | Directorio, alta de médicos, usuarios y roles, catálogos, informes CSV, auditoría, restauración y mantenimiento | Alta de cuenta, inicio de sesión con rol, baja, activación de auditoría, restauración y creación de una demostración separada. Rechazo de destinos existentes |
 | Ayuda | Preguntas frecuentes y recorrido web opcional | Avance, teclado y salida en Edge. Prueba separada con datos sintéticos recorrió los 16 pasos |
 
 ### Integración, decisiones y pendientes
@@ -45,7 +45,7 @@ La comparación indica pantallas, enlaces y selecciones visibles. Las pruebas no
 - FastAPI entrega páginas HTML de Jinja2. CSS y JavaScript locales mantienen la paleta del escritorio. Se eligió CSS propio para evitar otra dependencia visual. El servidor llama los servicios de Python existentes mediante PyMySQL. Las reglas de citas, entregas, pagos y relaciones siguen en sus servicios y procedimientos.
 - La aplicación web conserva sesiones separadas por navegador. El inicio rota el identificador, los formularios comprueban su origen y su token, y los reenvíos repetidos se rechazan. El control por rol y paciente se aplica antes de devolver datos. Las plantillas escapan el texto y la búsqueda utiliza parámetros del servicio.
 - El esquema y los datos actuales se conservan. La configuración de la conexión se hace desde el iniciador. El respaldo se restaura únicamente hacia un esquema nuevo.
-- El mantenimiento académico **Completar datos del proyecto**, la creación de una base de ejemplo desde un botón y la habilitación inicial de la extensión de salidas en una base antigua siguen en las herramientas anteriores. La versión web admite la extensión ya instalada. Algunas operaciones menos frecuentes siguen usando formularios de Catálogos u Operaciones avanzadas.
+- En Administración → Mantenimiento se puede crear una demostración separada, revisar el plan académico y habilitar la fecha de salida en una base antigua. Las dos operaciones sobre la base activa piden confirmación explícita y el nombre del esquema. Se comprobó la revisión sin escritura y el alta de una demostración separada. La aplicación del plan académico y la activación de salidas en una base antigua no se ejecutaron en las pruebas web. Algunas operaciones menos frecuentes siguen usando formularios de Catálogos u Operaciones avanzadas.
 - Pendiente verificar individualmente las combinaciones de campos opcionales, todas las variantes de edición, la confirmación de citas, el alta definitiva y cada combinación de roles en navegador. Las pruebas de navegador y HTTP se hicieron con datos académicos, con cambios únicamente en esquemas temporales. Falta una prueba con usuarios del hospital o compañeros del equipo.
 
 ### Evidencia y repetición

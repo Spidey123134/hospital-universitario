@@ -2,7 +2,9 @@
 
 from dataclasses import replace
 from datetime import datetime
+import os
 from pathlib import Path
+from secrets import token_hex
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 
@@ -13,6 +15,7 @@ from starlette.datastructures import UploadFile
 
 from app_hospital import billing
 from app_hospital.catalog import LABELS, REPORTS
+from app_hospital.data_cleanup import apply_cleanup, preview_cleanup
 from app_hospital.db import HospitalService, ServiceError, validate_database_name
 from app_hospital.medical_access import patient_scope
 from app_hospital.read_models import _identifier
@@ -380,3 +383,46 @@ def restore_backup(request: Request):
         if isinstance(upload, UploadFile):
             upload.file.close()
     return redirect("/administracion/respaldos?" + urlencode({"creada": database}))
+
+
+@router.get('/administracion/mantenimiento')
+def maintenance(request: Request, revisar: bool = False):
+    service = svc(request)
+    allow(service, 'admin')
+    return page(request, 'admin_maintenance.html', 'Mantenimiento', database=service.settings.database,
+                planning=service.discharge_planning_status(),
+                review=preview_cleanup(service.settings) if revisar else None)
+
+
+@router.post('/administracion/mantenimiento/{action}')
+def maintenance_action(request: Request, action: str):
+    service = svc(request)
+    allow(service, 'admin')
+    form = form_values(request)
+    active_db = service.settings.database
+    if action not in ('demostracion', 'planificacion', 'datos-academicos'):
+        raise HTTPException(404, 'No se encontró esa opción de mantenimiento.')
+    if form.get('confirmar') != '1':
+        raise HTTPException(422, 'Confirma la operación para continuar.')
+    if action == 'demostracion':
+        database = validate_database_name(form.get('base', '').strip())
+        if database.casefold() == active_db.casefold():
+            raise ServiceError('Escribe un nombre nuevo para la base académica.')
+        HospitalService(replace(service.settings, database=database)).install_demo()
+        message = f'Base {database} creada. Para usarla, vuelve a abrir el iniciador con ese nombre.'
+    else:
+        if form.get('base') != active_db:
+            raise HTTPException(422, 'Escribe el nombre de la base que deseas actualizar.')
+        if action == 'planificacion':
+            service.enable_discharge_planning()
+            message = 'Planificación de salidas disponible.'
+        else:
+            root = Path(os.environ['LOCALAPPDATA']) if 'LOCALAPPDATA' in os.environ else Path.home()
+            directory = root / 'HospitalUniversitario' / 'Respaldos'
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / f'antes-de-completar-{datetime.now():%Y%m%d-%H%M%S}-{token_hex(4)}.hospital.json'
+            result = apply_cleanup(service.settings, path)
+            message = (f"Se completaron {result['cells']} campos académicos. Respaldo: {path}"
+                       if result['data_committed'] else 'No quedan datos académicos pendientes de completar.')
+    request.state.web.message = message
+    return redirect('/administracion/mantenimiento')
