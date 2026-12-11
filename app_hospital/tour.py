@@ -25,10 +25,12 @@ PASOS = [
          texto="Aquí buscas atenciones que ya se registraron. Por ejemplo, escribe un expediente para ver cuándo se atendió a esa persona y abrir el detalle.", posicion="auto"),
     dict(widget="report_picker.master", pestana="Consultas", subpestana="report_page", titulo="Informes",
          texto="Elige una pregunta del hospital y revisa la lista de respuestas. Puedes exportarla a CSV, un archivo que se puede abrir como hoja de cálculo.", posicion="auto"),
+    dict(widget="farmacia", pestana="Inicio", titulo="Recetas y entregas",
+         texto="Busca por paciente, expediente o medicamento. Usa # seguido del número para abrir una receta exacta. Ver receta reúne las indicaciones. Parciales muestra lo que todavía queda por entregar.", posicion="auto"),
     dict(widget="billing_view.new_button.master", pestana="Cobros", subpestana="line_page", titulo="Facturas y cobros",
-         texto="Una factura es la cuenta del paciente. Puedes agregar una consulta o un medicamento como renglón, emitir la factura y registrar cuánto pagó.", posicion="auto"),
+         texto="Selecciona una factura para consultar sus conceptos y su saldo.", posicion="auto"),
     dict(widget="billing_view.ticket_button", pestana="Cobros", subpestana="payment_page", titulo="Historial y ticket",
-         texto="Historial de pagos muestra cada abono. Si alguien pide comprobante, selecciona el pago y usa Guardar y abrir ticket, como el recibo de una compra.", posicion="auto"),
+         texto="Historial de pagos muestra cada abono. Selecciona el pago y pulsa Guardar y abrir ticket para obtener su comprobante.", posicion="auto"),
     dict(widget="hospitalization_view.calendar", pestana="Hospitalización", subpestana="upcoming_page", titulo="Hospitalización",
          texto="Aquí se organiza la estancia. Puedes ver internados, salidas previstas en el calendario y camas. Por ejemplo, revisa qué día se planea liberar una cama.", posicion="auto"),
     dict(widget="admin_view.search_entry.master", pestana="Administración", subpestana="admin_main_page", titulo="Directorio del hospital",
@@ -37,7 +39,7 @@ PASOS = [
          texto="Un rol es un permiso de trabajo. Por ejemplo, el médico consulta a sus propios pacientes. El superusuario crea cuentas y decide qué funciones puede usar cada persona.", posicion="auto"),
     dict(widget="table_picker.master", pestana="Registros", titulo="Otros registros",
          texto="Elige un tipo de dato, por ejemplo medicamentos, y busca en la tabla. Si tu cuenta tiene permiso, puedes agregar, editar o eliminar un registro.", posicion="auto"),
-    dict(widget="workflow_picker", pestana="Operaciones", titulo="Operaciones",
+    dict(widget="workflow_picker", pestana="Operaciones", titulo="Operaciones", si_sin_farmacia=True,
          texto="Elige una tarea, como agendar una cita. Aparece una hoja con campos para llenarla. Al guardar, Python envía los datos al archivero del hospital.", posicion="auto"),
     dict(widget="guide_help_button", pestana="Guía", titulo="Gracias",
          texto="Ya vimos cómo encontrar a una persona, revisar su atención y consultar su pago. Si necesitas repetir un paso, el botón de ayuda reúne las preguntas frecuentes.", posicion="auto"),
@@ -161,6 +163,7 @@ class SpotlightTour:
         self.pulse_id = None
         self.notebooks = {}
         self.scrolls = {}
+        self.previous_area = None
         self.guard_tag = f"Spotlight{self.button.winfo_id()}_{self.run_number}"
         self.app.bind_class(self.guard_tag, "<<NotebookTabChanged>>", lambda event: "break")
         self.steps = [step for step in PASOS if self._available(step)]
@@ -249,6 +252,11 @@ class SpotlightTour:
         return pairs
 
     def _available(self, step):
+        if step["widget"] == "farmacia" or step.get("si_sin_farmacia"):
+            tasks = self.app.task_navigation.permitted_tasks.get("Farmacia", ())
+            pharmacy = any(task.key == "pharmacy_recipes" for task in tasks)
+            if (step["widget"] == "farmacia") != pharmacy:
+                return False
         return all(tabs.tab(page, "state") == "normal" for tabs, page in self._tabs(step))
 
     def _next(self):
@@ -265,6 +273,9 @@ class SpotlightTour:
             return
         self.index = index
         step = self.steps[index]
+        path = step["widget"]
+        if path != "farmacia":
+            self._restore_area()
         self.target = None
         if self.preview is not None:
             self.preview.destroy()
@@ -275,22 +286,46 @@ class SpotlightTour:
                 # Mostrar la pestaña sin recargar listas ni perder los filtros del usuario.
                 tabs.bindtags((self.guard_tag, *tabs.bindtags()))
             tabs.select(page)
-        path = step["widget"]
+        text = step["texto"]
         if path == "expediente":
             self.target = self._preview_record()
+        elif path == "farmacia":
+            navigation = self.app.task_navigation
+            self.previous_area = navigation.area_var.get()
+            navigation.area_var.set("Farmacia")
+            navigation.select_area()
+            self.target = navigation.buttons_by_id.get("pharmacy_recipes")
+            if (not self.app.read_only and self.app._allowed("workflow", "dispensar")
+                    and self.app._allowed("read", "report:lotes")):
+                text += " Al entregar, revisa el lote y la cantidad sugeridos."
+                if self.app._can_open_billing() and self.app._allowed("create", "factura_detalle"):
+                    text += " Puedes preparar el cobro con la cantidad entregada."
         elif path:
             self.target = self._resolve(path)
             if path == "cards" and not self.app._session_active():
                 self.target = self.app.welcome_instructions
+            elif path == "billing_view.new_button.master" and not self.app.read_only and self.app._allowed("create", "factura_detalle"):
+                text += " Si está abierta, puedes agregar conceptos."
+                if any(item["widget"] == "farmacia" for item in self.steps):
+                    text += " Agregar medicamento de Farmacia conserva la cantidad. Revisa el precio antes de guardar."
+            elif path == "billing_view.ticket_button" and not self.app.read_only and self.app._allowed("workflow", "registrar_pago"):
+                text += " Registrar y sacar ticket prepara el comprobante del abono que acabas de guardar."
         self.counter.configure(text=f"Paso {index+1} de {len(self.steps)}")
         self.title.configure(text=step["titulo"])
-        self.body.configure(text=step["texto"])
+        self.body.configure(text=text)
         self.forward.configure(text="Finalizar" if index == len(self.steps)-1 else "Siguiente →")
         if index:
             self.back.pack(side="left")
         else:
             self.back.pack_forget()
         self._queue_paint()
+
+    def _restore_area(self):
+        if self.previous_area is not None:
+            navigation = self.app.task_navigation
+            navigation.area_var.set(self.previous_area)
+            navigation.select_area()
+            self.previous_area = None
 
     def _preview_record(self):
         app = self.app
@@ -459,6 +494,7 @@ class SpotlightTour:
         if self.preview is not None:
             self.preview.destroy()
             self.preview = None
+        self._restore_area()
         for canvas, pos in self.scrolls.items():
             if canvas.winfo_exists():
                 canvas.yview_moveto(pos)
