@@ -1113,14 +1113,14 @@ class HospitalApp(tk.Tk):
     def _can_open_billing(self):
         return all(self._allowed('read',table) for table in ('pacientes','facturas','factura_detalle','pagos'))
 
-    def open_billing(self,patient_id=None,patient_name='',*,medicine=None):
+    def open_billing(self,patient_id=None,patient_name='',*,medicine=None,quantity=1):
         if self.busy: return
         if not self._can_open_billing(): return self._error('Tu perfil no permite abrir Cobros.')
         self.tabs.select(self.pages['Cobros'])
         if medicine is None:
             self.billing_view.show_patient(patient_id,patient_name)
         else:
-            self.billing_view.show_patient(patient_id,patient_name,medicine=medicine)
+            self.billing_view.show_patient(patient_id,patient_name,medicine=medicine,quantity=quantity)
 
     def open_pharmacy(self):
         if self.busy: return

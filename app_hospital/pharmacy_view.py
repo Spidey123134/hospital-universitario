@@ -109,7 +109,7 @@ class PharmacyView(tk.Toplevel):
         self.criteria = (self.search.get().strip(), self.state.get())
         self.load(0)
 
-    def load(self, offset):
+    def load(self, offset, *, recipe_line=None):
         service = self.service()
         if service is None:
             return
@@ -122,12 +122,25 @@ class PharmacyView(tk.Toplevel):
                 return
             rows, total = result['rows'], result['total']
             if not rows and offset and offset >= total:
-                return self.load(max(0, ((total - 1) // PAGE_SIZE) * PAGE_SIZE))
+                return self.load(max(0, ((total - 1) // PAGE_SIZE) * PAGE_SIZE), recipe_line=recipe_line)
             self.offset, self.total = offset, total
             self.grid_view.fill([name for name, _, _ in COLUMNS], rows)
             for name, label, width in COLUMNS:
                 self.grid_view.tree.heading(name, text=label)
                 self.grid_view.tree.column(name, width=width, minwidth=width, stretch=name in ('paciente', 'medicamento'))
+            if recipe_line is not None:
+                recipe_id, line = recipe_line
+                chosen = next((index for index, row in enumerate(rows)
+                               if (row['receta_id'], row['renglon']) == recipe_line), None)
+                if chosen is None:
+                    chosen = next((index for index, row in enumerate(rows)
+                                   if row['receta_id'] == recipe_id and row['renglon'] != line
+                                   and (row['cantidad_pendiente'] or 0) > 0), None)
+                if chosen is not None:
+                    item = str(chosen)
+                    self.grid_view.tree.selection_set(item)
+                    self.grid_view.tree.focus(item)
+                    self.grid_view.tree.see(item)
             self.note.set(f'{offset + 1}–{offset + len(rows)} de {total} renglones' if total
                           else 'Sin coincidencias. Cambia la búsqueda o elige Todos.')
             self.update_controls()
@@ -173,9 +186,12 @@ class PharmacyView(tk.Toplevel):
         row = self.grid_view.selected()
         if self.service() is None or not row or not row['medicamento_id'] or not self.can_bill():
             return
+        self.open_billing(row)
+
+    def open_billing(self, row, quantity=1):
         self.destroy()
         self.app.open_billing(row['paciente_id'], row['paciente'],
-                              medicine=(row['medicamento_id'], row['medicamento']))
+                              medicine=(row['medicamento_id'], row['medicamento']), quantity=quantity)
 
     def deliver(self):
         service, row = self.service(), self.grid_view.selected()
@@ -212,6 +228,17 @@ class PharmacyView(tk.Toplevel):
         ttk.Label(body, text='Cantidad a entregar').pack(anchor='w', pady=(7, 0))
         quantity = ttk.Entry(body, width=14)
         quantity.pack(anchor='w')
+        recommendation = ttk.Label(body)
+        recommendation.pack(anchor='w')
+
+        def suggest_quantity(_event=None):
+            suggested = min(pending, lots[lot_picker.current()]['stock'])
+            quantity.delete(0, 'end')
+            quantity.insert(0, str(suggested))
+            recommendation.configure(text=f'Sugerencia para este lote: {suggested} de {pending} pendientes. Puedes cambiarla.')
+
+        lot_picker.bind('<<ComboboxSelected>>', suggest_quantity)
+        suggest_quantity()
         ttk.Label(body, text='Empleado de Farmacia').pack(anchor='w', pady=(7, 0))
         employee = ttk.Combobox(body, state='readonly', width=56, values=[label for _, label in staff])
         employee.pack(fill='x')
@@ -219,6 +246,10 @@ class PharmacyView(tk.Toplevel):
         default = next((index for index, (key, _) in enumerate(staff) if key == current_person), -1)
         if default >= 0 or len(staff) == 1:
             employee.current(max(0, default))
+        prepare_bill = tk.BooleanVar(window, False)
+        if self.can_bill():
+            ttk.Checkbutton(body, text='Preparar cobro con la cantidad entregada', variable=prepare_bill).pack(
+                anchor='w', pady=(8, 0))
 
         def close():
             if not self.app.busy:
@@ -246,6 +277,7 @@ class PharmacyView(tk.Toplevel):
             values = {'receta_id': row['receta_id'], 'renglon': row['renglon'], 'lote_id': lot['lote_id'],
                       'cantidad': amount, 'personal_id': staff[employee.current()][0],
                       'fecha': datetime.now().replace(microsecond=0)}
+            bill_after_delivery = prepare_bill.get()
 
             def saved(result):
                 self.app._counts_dirty = True
@@ -253,7 +285,10 @@ class PharmacyView(tk.Toplevel):
                 messagebox.showinfo('Entrega registrada', f"Entrega {result['id']} guardada. Se actualizó el inventario.",
                                     parent=window)
                 window.destroy()
-                self.load(self.offset)
+                if bill_after_delivery and self.can_bill():
+                    self.open_billing(row, quantity=amount)
+                else:
+                    self.load(self.offset, recipe_line=(row['receta_id'], row['renglon']))
 
             self.app._run('Registrando entrega…', lambda: service.run_workflow('dispensar', values), saved)
 
@@ -266,3 +301,4 @@ class PharmacyView(tk.Toplevel):
         window.bind('<Return>', save)
         window.grab_set()
         quantity.focus_set()
+        quantity.selection_range(0, 'end')

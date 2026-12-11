@@ -138,6 +138,7 @@ class BillingView(ttk.Frame):
     def reset(self):
         self.patient_id = None
         self.pharmacy_medicine = None
+        self.pharmacy_quantity = 1
         self.offset = self.total = 0
         self.loaded = False
         self.invoice = None
@@ -209,9 +210,10 @@ class BillingView(ttk.Frame):
         fill_grid(self.lines, LINE_COLUMNS, [])
         fill_grid(self.payments, PAYMENT_COLUMNS, [])
 
-    def show_patient(self, patient_id=None, patient_name='', *, medicine=None):
+    def show_patient(self, patient_id=None, patient_name='', *, medicine=None, quantity=1):
         self.patient_id = patient_id
         self.pharmacy_medicine = medicine if patient_id is not None else None
+        self.pharmacy_quantity = quantity
         self.search_var.set('')
         self.context_var.set(f'Facturas de {patient_name or "paciente seleccionado"}'
                              if patient_id is not None else 'Todas las facturas')
@@ -231,7 +233,7 @@ class BillingView(ttk.Frame):
             self.offset = max(0, self.offset + delta)
             self.load()
 
-    def load(self, select_invoice=None, select_payment=None):
+    def load(self, select_invoice=None, select_payment=None, *, ticket=False):
         service = self._service()
         if service is None:
             return
@@ -246,13 +248,15 @@ class BillingView(ttk.Frame):
             rows, self.total = data['rows'], data['total']
             if not rows and offset and self.total <= offset:
                 self.offset = max(0, ((self.total - 1) // PAGE_SIZE) * PAGE_SIZE)
-                return self.load(select_invoice, select_payment)
+                return self.load(select_invoice, select_payment, ticket=ticket)
             self.loaded = True
             fill_grid(self.invoices, INVOICE_COLUMNS, rows)
             self.list_note.set(f'{offset + 1}–{offset + len(rows)} de {self.total} facturas'
                                if rows else 'Sin facturas para esta búsqueda.')
             if select_invoice is not None and select_row(self.invoices, 'factura_id', select_invoice):
-                self.load_invoice(select_payment=select_payment)
+                self.load_invoice(select_payment=select_payment, ticket=ticket)
+            elif ticket:
+                self.save_payment_ticket(select_invoice, select_payment)
             self._update_controls()
 
         self.app._run('Buscando facturas...', lambda: invoice_page(service, search, patient_id, offset), ready)
@@ -261,7 +265,7 @@ class BillingView(ttk.Frame):
         row = self.invoices.selected()
         return row['factura_id'] if row else None
 
-    def load_invoice(self, select_payment=None):
+    def load_invoice(self, select_payment=None, *, ticket=False):
         invoice_id = self._selected_invoice_id()
         if invoice_id is None:
             self._clear_invoice()
@@ -278,6 +282,8 @@ class BillingView(ttk.Frame):
             if service is not self.app.service:
                 return
             if invoice_id != self._selected_invoice_id():
+                if ticket:
+                    self.write_payment_ticket(invoice, select_payment)
                 return self.load_invoice()
             self.invoice = invoice
             self.detail_note.set(f"{invoice['folio']} · {invoice['estado']} · Total {money(invoice['total'])}"
@@ -288,6 +294,8 @@ class BillingView(ttk.Frame):
                 self.detail_tabs.select(self.payment_page)
                 select_row(self.payments, 'pago_id', select_payment)
             self._update_controls()
+            if ticket:
+                self.write_payment_ticket(invoice, select_payment)
 
         self.app._run('Consultando conceptos y pagos...', lambda: invoice_detail(service, invoice_id), ready)
 
@@ -350,11 +358,11 @@ class BillingView(ttk.Frame):
     def add_pharmacy_medicine(self):
         service, invoice = self._selected('create', 'factura_detalle', ('ABIERTA',))
         if service is not None and self.pharmacy_medicine and invoice['paciente_id'] == self.patient_id:
-            self._line_form(service, invoice, *self.pharmacy_medicine)
+            self._line_form(service, invoice, *self.pharmacy_medicine, quantity=self.pharmacy_quantity, from_pharmacy=True)
 
-    def _line_form(self, service, invoice, medicine_id=None, label=''):
+    def _line_form(self, service, invoice, medicine_id=None, label='', *, quantity=1, from_pharmacy=False):
         invoice_id = invoice['factura_id']
-        fields = [('Cantidad', '1', ()), ('Precio unitario', '', ())]
+        fields = [('Cantidad', str(quantity), ()), ('Precio unitario', '', ())]
         if medicine_id is None:
             fields.insert(0, ('Descripción', '', ()))
         title = 'Agregar medicamento' if medicine_id is not None else 'Agregar concepto'
@@ -363,9 +371,16 @@ class BillingView(ttk.Frame):
             if self._service('create', 'factura_detalle') is not service:
                 return
             description = values.get('Descripción', '')
+
+            def saved():
+                close()
+                if from_pharmacy:
+                    self.pharmacy_medicine = None
+                    self.pharmacy_label.pack_forget()
+
             self._change(invoice_id, 'Agregando concepto...',
                          lambda: add_invoice_line(service, invoice_id, values['Cantidad'],
-                                                  values['Precio unitario'], description, medicine_id), close=close)
+                                                  values['Precio unitario'], description, medicine_id), close=saved)
 
         self._form(title, label or f"Factura {invoice['folio']}", fields, submit)
 
@@ -405,7 +420,7 @@ class BillingView(ttk.Frame):
         fields = [('Importe', str(invoice['saldo']), ()), ('Método', _METHODS[0], _METHODS),
                   ('Referencia (opcional)', '', ())]
 
-        def submit(values, close):
+        def submit(values, close, *, ticket=False):
             if self._service('workflow', 'registrar_pago') is not service:
                 return
             amount = payment_amount(values['Importe'])
@@ -415,22 +430,22 @@ class BillingView(ttk.Frame):
                        'referencia': values['Referencia (opcional)'].strip() or None,
                        'fecha': datetime.now().replace(microsecond=0)}
             self._change(invoice_id, 'Registrando pago...',
-                         lambda: service.run_workflow('registrar_pago', payload), close=close, payment=True)
+                         lambda: service.run_workflow('registrar_pago', payload), close=close, payment=True, ticket=ticket)
 
         self._form('Registrar pago', f"Factura {invoice['folio']} · Saldo pendiente {money(invoice['saldo'])}",
-                   fields, submit)
+                   fields, submit, alternate=('Registrar y sacar ticket', lambda values, close: submit(values, close, ticket=True)))
 
-    def _change(self, invoice_id, label, action, *, close=None, payment=False):
+    def _change(self, invoice_id, label, action, *, close=None, payment=False, ticket=False):
         def saved(result):
             if close:
                 close()
             self.app._counts_dirty = True
             self.app._report_loaded = False
-            self.load(select_invoice=invoice_id, select_payment=result['id'] if payment else None)
+            self.load(select_invoice=invoice_id, select_payment=result['id'] if payment else None, ticket=ticket)
 
         self.app._run(label, action, saved)
 
-    def _form(self, title, context, fields, submit):
+    def _form(self, title, context, fields, submit, *, alternate=None):
         window = tk.Toplevel(self.winfo_toplevel())
         window.title(title)
         window.transient(self.winfo_toplevel())
@@ -456,11 +471,11 @@ class BillingView(ttk.Frame):
             if window.winfo_exists():
                 window.destroy()
 
-        def save(_event=None):
+        def save(_event=None, *, action=submit):
             if not self._available():
                 return
             try:
-                submit({name: var.get() for name, var in variables.items()}, close)
+                action({name: var.get() for name, var in variables.items()}, close)
             except (ValueError, ServiceError) as error:
                 messagebox.showerror('Revisa los datos', str(error), parent=window)
 
@@ -469,6 +484,9 @@ class BillingView(ttk.Frame):
         window.bind('<Return>', save)
         ttk.Button(actions, text='Cancelar', command=lambda: close() if not self.app.busy else None).pack(side='right')
         ttk.Button(actions, text='Guardar', style='Accent.TButton', command=save).pack(side='right', padx=7)
+        if alternate is not None:
+            label, action = alternate
+            ttk.Button(actions, text=label, command=lambda: save(action=action)).pack(side='right')
         window.grab_set()
         entries[0].focus_set()
 
@@ -478,29 +496,47 @@ class BillingView(ttk.Frame):
         payment = self.payments.selected() if ticket else None
         if service is None or invoice_id is None or (ticket and payment is None):
             return
+        if ticket:
+            return self.save_payment_ticket(invoice_id, payment['pago_id'])
 
         def ready(invoice):
-            if service is not self.app.service:
-                return
-            selected = next((row for row in invoice['payments'] if row['pago_id'] == payment['pago_id']), None) if ticket else None
-            if ticket and selected is None:
-                return self.app._error('El pago ya no está disponible. Actualiza la factura.')
-            stem = f"ticket_pago_{selected['pago_id']}" if selected else f'factura_{invoice_id}'
-            name = filedialog.asksaveasfilename(parent=self.winfo_toplevel(), title='Guardar comprobante',
-                                                initialfile=stem + '.html', defaultextension='.html',
-                                                filetypes=[('Página imprimible', '*.html')])
-            if not name:
-                return
-            path = Path(name)
-            try:
-                path.write_text(printable(invoice, selected), encoding='utf-8')
-                opened = webbrowser.open(path.resolve().as_uri())
-            except OSError as error:
-                return self.app._error(str(error))
-            if opened:
-                self.app.status.set('Comprobante guardado. Usa Ctrl+P en el navegador para imprimir.')
-            else:
-                messagebox.showinfo('Comprobante guardado', 'Abre el archivo guardado y usa Ctrl+P para imprimir.',
-                                    parent=self.winfo_toplevel())
+            if service is self.app.service:
+                self.write_printable(invoice)
 
         self.app._run('Preparando comprobante...', lambda: invoice_detail(service, invoice_id), ready)
+
+    def save_payment_ticket(self, invoice_id, payment_id):
+        service = self._service()
+        if service is None:
+            return
+
+        def ready(invoice):
+            if service is self.app.service:
+                self.write_payment_ticket(invoice, payment_id)
+
+        self.app._run('Preparando ticket...', lambda: invoice_detail(service, invoice_id), ready)
+
+    def write_payment_ticket(self, invoice, payment_id):
+        payment = next((row for row in invoice['payments'] if row['pago_id'] == payment_id), None)
+        if payment is None:
+            return self.app._error('El pago ya no está disponible. Actualiza la factura.')
+        self.write_printable(invoice, payment)
+
+    def write_printable(self, invoice, payment=None):
+        stem = f"ticket_pago_{payment['pago_id']}" if payment else f"factura_{invoice['factura_id']}"
+        name = filedialog.asksaveasfilename(parent=self.winfo_toplevel(), title='Guardar comprobante',
+                                            initialfile=stem + '.html', defaultextension='.html',
+                                            filetypes=[('Página imprimible', '*.html')])
+        if not name:
+            return
+        path = Path(name)
+        try:
+            path.write_text(printable(invoice, payment), encoding='utf-8')
+            opened = webbrowser.open(path.resolve().as_uri())
+        except OSError as error:
+            return self.app._error(str(error))
+        if opened:
+            self.app.status.set('Comprobante guardado. Usa Ctrl+P en el navegador para imprimir.')
+        else:
+            messagebox.showinfo('Comprobante guardado', 'Abre el archivo guardado y usa Ctrl+P para imprimir.',
+                                parent=self.winfo_toplevel())
