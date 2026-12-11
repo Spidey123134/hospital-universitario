@@ -7,9 +7,14 @@ from .read_models import _identifier, _pagination
 RECIPE_PERMISSIONS = ('recetas', 'receta_detalle', 'medicamentos')
 FILTERS = {
     'Pendientes': 'v.cantidad_pendiente > 0',
+    'Parciales': 'v.cantidad_entregada > 0 AND v.cantidad_pendiente > 0',
     'Entregados': 'v.cantidad_pendiente = 0',
     'Todos': '',
 }
+HISTORY_PERMISSIONS = (
+    ('read', 'dispensaciones'), ('read', 'dispensacion_detalle'),
+    ('read', 'lotes_medicamento'), ('reference', 'personal.personal_id'),
+)
 
 
 def recipes(service, search='', state='Pendientes', limit=50, offset=0, *, recipe_id=None):
@@ -31,10 +36,14 @@ def recipes(service, search='', state='Pendientes', limit=50, offset=0, *, recip
     if recipe_id is not None:
         terms.append('r.receta_id=%s')
         params.append(_identifier(recipe_id, 'receta'))
-    if search.strip():
+    search = search.strip()
+    if search.startswith('#'):
+        terms.append('r.receta_id=%s')
+        params.append(_identifier(search[1:], 'receta'))
+    elif search:
         terms.append("LOCATE(%s, CONCAT_WS(' ', r.receta_id, p.expediente_clinico, p.nombre,"
                      " p.apellido_paterno, p.apellido_materno, m.principio_activo, m.codigo)) > 0")
-        params.append(search.strip())
+        params.append(search)
     append_scope(terms, params, record_scope(service, 'recetas', 'r'))
     where = ' WHERE ' + ' AND '.join(terms) if terms else ''
     fields = (
@@ -56,6 +65,26 @@ def recipes(service, search='', state='Pendientes', limit=50, offset=0, *, recip
             return {'total': total, 'rows': list(cursor.fetchall()), 'offset': offset}
         finally:
             conn.rollback()
+
+
+def delivery_history(service, recipe_id, line, limit=25, offset=0):
+    for action, target in HISTORY_PERMISSIONS:
+        service._require_permission(action, target)
+    keys = (_identifier(recipe_id, 'receta'), _identifier(line, 'renglón'))
+    limit, offset = _pagination(service, limit, offset)
+    clauses, params = ['dd.receta_id=%s', 'dd.renglon=%s'], list(keys)
+    append_scope(clauses, params, record_scope(service, 'dispensacion_detalle', 'dd'))
+    with service._connection() as conn, conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT d.dispensacion_id, d.fecha, l.numero_lote, dd.cantidad,"
+            " CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno) AS responsable"
+            " FROM dispensacion_detalle dd JOIN dispensaciones d ON d.dispensacion_id=dd.dispensacion_id"
+            " JOIN lotes_medicamento l ON l.lote_id=dd.lote_id JOIN personal p ON p.personal_id=d.personal_id"
+            " WHERE " + ' AND '.join(clauses) +
+            " ORDER BY d.fecha DESC, dd.dispensacion_detalle_id DESC LIMIT %s OFFSET %s",
+            (*params, limit + 1, offset))
+        rows = list(cursor.fetchall())
+    return rows[:limit], len(rows) > limit
 
 
 def delivery_options(service, recipe_id, line):

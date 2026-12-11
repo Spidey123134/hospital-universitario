@@ -3,11 +3,12 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from .pharmacy import FILTERS, delivery_options, recipes
+from .pharmacy import FILTERS, HISTORY_PERMISSIONS, delivery_history, delivery_options, recipes
 from .patient_views import _show_row_detail
 
 
 PAGE_SIZE = 50
+HISTORY_PAGE_SIZE = 25
 COLUMNS = (
     ('receta_id', 'Receta', 60),
     ('renglon', 'Renglón', 63),
@@ -23,7 +24,7 @@ COLUMNS = (
 class PharmacyView(tk.Toplevel):
     def __init__(self, app, service, grid_factory):
         super().__init__(app)
-        self.app, self.source_service = app, service
+        self.app, self.source_service, self.grid_factory = app, service, grid_factory
         self.offset = self.total = 0
         self.criteria = ('', 'Pendientes')
         self.search = tk.StringVar(self)
@@ -38,24 +39,37 @@ class PharmacyView(tk.Toplevel):
         ttk.Label(body, text='Recetas y entregas', font=('Segoe UI', 16, 'bold')).pack(anchor='w')
         filters = ttk.Frame(body)
         filters.pack(fill='x', pady=(10, 8))
-        ttk.Label(filters, text='Paciente, expediente, receta o medicamento').pack(side='left')
-        query = ttk.Entry(filters, textvariable=self.search)
-        query.pack(side='left', fill='x', expand=True, padx=6)
-        query.bind('<Return>', self.find)
-        state = ttk.Combobox(filters, textvariable=self.state, values=list(FILTERS), state='readonly', width=13)
-        state.pack(side='left')
-        state.bind('<<ComboboxSelected>>', self.find)
-        ttk.Button(filters, text='Buscar', command=self.find).pack(side='left', padx=(6, 0))
+        ttk.Label(filters, text='Paciente, expediente o medicamento').pack(side='left')
+        self.query = ttk.Entry(filters, textvariable=self.search)
+        self.query.pack(side='left', fill='x', expand=True, padx=6)
+        self.query.bind('<Return>', self.find)
+        self.state_picker = ttk.Combobox(filters, textvariable=self.state, values=list(FILTERS), state='readonly', width=13)
+        self.state_picker.pack(side='left')
+        self.state_picker.bind('<<ComboboxSelected>>', self.find)
+        self.search_button = ttk.Button(filters, text='Buscar', command=self.find)
+        self.search_button.pack(side='left', padx=(6, 0))
+        self.clear_button = ttk.Button(filters, text='Limpiar', command=self.clear)
+        self.clear_button.pack(side='left', padx=(6, 0))
+        ttk.Label(body, text='Usa # seguido del número para buscar una receta exacta · Ctrl+F para buscar').pack(anchor='w')
         self.grid_view = grid_factory(body)
         self.grid_view.pack(fill='both', expand=True)
         self.grid_view.tree.bind('<<TreeviewSelect>>', lambda _event: self.update_controls())
         self.grid_view.tree.bind('<Double-1>', lambda _event: self.detail())
         self.grid_view.tree.bind('<Return>', lambda _event: self.detail())
-        ttk.Label(body, textvariable=self.note).pack(anchor='w', pady=(7, 0))
+        pager = ttk.Frame(body)
+        pager.pack(fill='x', pady=(7, 0))
+        ttk.Label(pager, textvariable=self.note).pack(side='left')
+        self.next_button = ttk.Button(pager, text='Siguiente', command=lambda: self.load(self.offset + PAGE_SIZE))
+        self.next_button.pack(side='right')
+        self.previous_button = ttk.Button(pager, text='Anterior', command=lambda: self.load(self.offset - PAGE_SIZE))
+        self.previous_button.pack(side='right', padx=6)
         actions = ttk.Frame(body)
         actions.pack(fill='x', pady=(8, 0))
         self.detail_button = ttk.Button(actions, text='Ver receta', command=self.detail)
         self.detail_button.pack(side='left')
+        self.history_button = ttk.Button(actions, text='Historial de entregas', command=self.history)
+        if self.can_read_history():
+            self.history_button.pack(side='left', padx=(6, 0))
         self.delivery_button = ttk.Button(actions, text='Entregar medicamento', style='Accent.TButton', command=self.deliver)
         if self.can_deliver():
             self.delivery_button.pack(side='left', padx=6)
@@ -63,12 +77,10 @@ class PharmacyView(tk.Toplevel):
         if self.can_bill():
             self.billing_button.pack(side='left', padx=6)
         ttk.Button(actions, text='Cerrar', command=self.destroy).pack(side='right')
-        self.next_button = ttk.Button(actions, text='Siguiente', command=lambda: self.load(self.offset + PAGE_SIZE))
-        self.next_button.pack(side='right', padx=6)
-        self.previous_button = ttk.Button(actions, text='Anterior', command=lambda: self.load(self.offset - PAGE_SIZE))
-        self.previous_button.pack(side='right')
         self.bind('<Escape>', lambda _event: self.destroy())
-        query.focus_set()
+        self.bind('<Control-f>', self.focus_search)
+        self.bind('<F5>', self.refresh)
+        self.query.focus_set()
         self.update_controls()
         self.load(0)
 
@@ -79,6 +91,9 @@ class PharmacyView(tk.Toplevel):
     def can_bill(self):
         return (not self.app.read_only and self.app._can_open_billing()
                 and self.app._allowed('create', 'factura_detalle'))
+
+    def can_read_history(self):
+        return all(self.app._allowed(action, target) for action, target in HISTORY_PERMISSIONS)
 
     def service(self):
         if self.app.busy:
@@ -95,6 +110,7 @@ class PharmacyView(tk.Toplevel):
         ready = not self.app.busy and self.app.service is self.source_service
         enabled = (
             (self.detail_button, ready and row),
+            (self.history_button, ready and row and (row['cantidad_entregada'] or 0) > 0 and self.can_read_history()),
             (self.delivery_button, ready and row and (row['cantidad_pendiente'] or 0) > 0 and self.can_deliver()),
             (self.billing_button, ready and row and row['medicamento_id'] and self.can_bill()),
             (self.previous_button, ready and self.offset > 0),
@@ -102,6 +118,27 @@ class PharmacyView(tk.Toplevel):
         )
         for button, active in enabled:
             button.configure(state='normal' if active else 'disabled')
+        for widget in (self.query, self.search_button, self.clear_button):
+            widget.configure(state='normal' if ready else 'disabled')
+        self.state_picker.configure(state='readonly' if ready else 'disabled')
+        if ready and self.note.get() == 'Buscando recetas…':
+            self.note.set('Pulsa Buscar para actualizar la lista.')
+
+    def focus_search(self, _event=None):
+        self.query.focus_set()
+        self.query.selection_range(0, 'end')
+        return 'break'
+
+    def refresh(self, _event=None):
+        row = self.grid_view.selected()
+        key = (row['receta_id'], row['renglon']) if row else None
+        self.load(self.offset, recipe_line=key)
+        return 'break'
+
+    def clear(self):
+        self.search.set('')
+        self.state.set('Pendientes')
+        self.find()
 
     def find(self, _event=None):
         if self.app.busy:
@@ -181,6 +218,60 @@ class PharmacyView(tk.Toplevel):
 
         self.app._run('Abriendo la receta…',
                       lambda: recipes(service, state='Todos', limit=200, recipe_id=recipe_id), ready)
+
+    def history(self):
+        service, row = self.service(), self.grid_view.selected()
+        if service is None or not row or not (row['cantidad_entregada'] or 0) or not self.can_read_history():
+            return
+        recipe_id, line = row['receta_id'], row['renglon']
+        window = tk.Toplevel(self)
+        window.title(f'Historial de entregas · Receta {recipe_id}, renglón {line}')
+        window.transient(self)
+        window.geometry('760x405')
+        window.minsize(570, 325)
+        body = ttk.Frame(window, padding=14)
+        body.pack(fill='both', expand=True)
+        ttk.Label(body, text=f"Receta {recipe_id} · {row['paciente']}", font=('Segoe UI', 13, 'bold')).pack(anchor='w')
+        ttk.Label(body, text=row['medicamento']).pack(anchor='w', pady=(3, 8))
+        grid = self.grid_factory(body)
+        grid.pack(fill='both', expand=True)
+        footer = ttk.Frame(body)
+        footer.pack(fill='x', pady=(8, 0))
+        note = tk.StringVar(window)
+        ttk.Label(footer, textvariable=note).pack(side='left')
+        ttk.Button(footer, text='Cerrar', command=window.destroy).pack(side='right')
+        previous = ttk.Button(footer, text='Anterior')
+        following = ttk.Button(footer, text='Siguiente')
+        following.pack(side='right', padx=6)
+        previous.pack(side='right')
+        columns = ('dispensacion_id', 'fecha', 'numero_lote', 'cantidad', 'responsable')
+
+        def load_history(offset):
+            if self.service() is not service:
+                return
+            note.set('Consultando entregas…')
+            for button in (previous, following):
+                button.configure(state='disabled')
+
+            def ready(result):
+                if not window.winfo_exists() or self.app.service is not service:
+                    return
+                rows, more = result
+                grid.fill(columns, rows)
+                grid.tree.heading('dispensacion_id', text='Entrega')
+                grid.tree.heading('numero_lote', text='Lote')
+                grid.tree.column('responsable', width=210, stretch=True)
+                note.set(f'{offset + 1}–{offset + len(rows)} entregas' if rows else 'Sin entregas registradas.')
+                previous.configure(state='normal' if offset else 'disabled',
+                                   command=lambda: load_history(offset - HISTORY_PAGE_SIZE))
+                following.configure(state='normal' if more else 'disabled',
+                                    command=lambda: load_history(offset + HISTORY_PAGE_SIZE))
+
+            self.app._run('Consultando historial…',
+                          lambda: delivery_history(service, recipe_id, line, HISTORY_PAGE_SIZE, offset), ready)
+
+        window.bind('<Escape>', lambda _event: window.destroy())
+        load_history(0)
 
     def bill(self):
         row = self.grid_view.selected()

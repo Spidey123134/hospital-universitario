@@ -79,6 +79,12 @@ En **Agenda** y **Consultas médicas**, abre **Calendario** junto al campo de fe
 
 En **Operaciones**, deja **Todas las acciones** o elige Citas, Hospitalización, Farmacia o Cobros. Selecciona una acción y completa su formulario. **Elegir de lista** permite buscar relaciones por nombre o expediente. Guarda y espera la confirmación. Cambiar una lista o un filtro solo cambia lo que ves.
 
+## Entregar medicamentos en Farmacia
+
+Abre **Inicio → Farmacia → Recetas y entregas**. Busca por paciente, expediente, medicamento o número de receta. Escribe, por ejemplo, **#28** para buscar solo la receta 28. Usa **Parciales** para ver los renglones que ya tienen una entrega y todavía tienen pendiente. **Ver receta** muestra todos los medicamentos indicados. **Historial de entregas** muestra el lote, la cantidad y la persona que registró cada entrega del renglón.
+
+**Entregar medicamento** sugiere el lote vigente con caducidad más próxima y la cantidad que cubre. Revisa ambas antes de confirmar. Si también tienes permiso de Cobros, puedes marcar **Preparar cobro con la cantidad entregada** y luego elegir la factura y capturar el precio. En una factura emitida, **Registrar y sacar ticket** prepara el comprobante del abono que acabas de guardar.
+
 ## Médicos, personal y cuentas
 
 Para un médico nuevo, usa **Inicio → Equipo médico → Registrar médico**, o **Administración → Nuevo médico**. Completa sus datos, departamento y cédula; puedes elegir especialidad o dejarla pendiente. **Guardar médico** registra los datos juntos y lo deja disponible para agendar.
