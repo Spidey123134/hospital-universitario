@@ -80,6 +80,8 @@ class ReferencePicker(tk.Toplevel):
         self.clear_button = ttk.Button(filters, text='Ver todas', command=lambda: self.search_var.set(''))
         self.clear_button.pack(side='left')
         self.search_entry.bind('<Return>', lambda _event: self.search_now())
+        self.search_entry.bind('<KP_Enter>', lambda _event: self.search_now())
+        self.search_entry.bind('<Down>', self._focus_results)
         ttk.Label(content, textvariable=self.status_var, wraplength=730).pack(anchor='w', pady=(9, 7))
 
         footer = ttk.Frame(content)
@@ -103,8 +105,10 @@ class ReferencePicker(tk.Toplevel):
         vertical.grid(row=0, column=1, sticky='ns')
         horizontal.grid(row=1, column=0, sticky='ew')
         self.tree.bind('<<TreeviewSelect>>', lambda _event: self._update_selection())
-        self.tree.bind('<Double-1>', lambda _event: self.select_current())
-        self.tree.bind('<Return>', lambda _event: self.select_current())
+        self.tree.bind('<Double-1>', self._choose_clicked_row)
+        self.tree.bind('<Return>', self._choose_with_key)
+        self.tree.bind('<KP_Enter>', self._choose_with_key)
+        self.tree.bind('<Up>', self._return_to_search)
         self.bind('<Escape>', self._cancel_event)
         self.protocol('WM_DELETE_WINDOW', self.destroy)
         self._search_trace = self.search_var.trace_add('write', self._search_changed)
@@ -119,6 +123,33 @@ class ReferencePicker(tk.Toplevel):
 
     def _cancel_event(self, _event=None):
         self.destroy()
+        return 'break'
+
+    def _focus_results(self, _event=None):
+        rows = self.tree.get_children()
+        if rows and not self._pending:
+            first = rows[0]
+            self.tree.selection_set(first)
+            self.tree.focus(first)
+            self.tree.see(first)
+            self.tree.focus_set()
+        return 'break'
+
+    def _return_to_search(self, _event=None):
+        rows = self.tree.get_children()
+        if rows and self.tree.focus() == rows[0]:
+            self.search_entry.focus_set()
+            return 'break'
+
+    def _choose_with_key(self, _event=None):
+        self.select_current()
+        return 'break'
+
+    def _choose_clicked_row(self, event):
+        row = self.tree.identify_row(event.y)
+        if row and self.tree.identify_region(event.x, event.y) == 'cell' and not self._pending:
+            self.tree.selection_set(row)
+            self.select_current()
         return 'break'
 
     def _update_selection(self):
@@ -148,7 +179,7 @@ class ReferencePicker(tk.Toplevel):
         elif not pairs:
             text = 'No hay coincidencias. Prueba otra parte del nombre o pulsa Ver todas.'
         else:
-            text = f'{len(pairs)} opciones. Haz clic en una fila y pulsa Seleccionar registro.'
+            text = f'{len(pairs)} opciones. Pulsa ↓ para ir a la lista y Enter para elegir, o selecciona una fila con el ratón.'
         if len(self._pairs) >= 500:
             text += ' La lista llega a 500 opciones; afina la búsqueda para encontrar otras coincidencias.'
         self.status_var.set(text)
