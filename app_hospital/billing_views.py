@@ -47,6 +47,7 @@ class BillingView(ttk.Frame):
         self.connected = self.busy = False
         self.search_var = tk.StringVar()
         self.context_var = tk.StringVar()
+        self.pharmacy_note = tk.StringVar()
         self.list_note = tk.StringVar()
         self.detail_note = tk.StringVar()
 
@@ -64,8 +65,10 @@ class BillingView(ttk.Frame):
         self.new_button = ttk.Button(controls, text='Nueva factura', style='Accent.TButton', command=self.new_invoice)
         self.new_button.pack(side='right', padx=(10, 0))
         ttk.Label(self, textvariable=self.context_var).pack(anchor='w')
+        self.pharmacy_label = ttk.Label(self, textvariable=self.pharmacy_note)
 
         split = ttk.Panedwindow(self, orient='vertical')
+        self.billing_panes = split
         split.pack(fill='both', expand=True)
         upper = ttk.Frame(split, padding=(0, 3))
         lower = ttk.Frame(split, padding=(0, 7, 0, 0))
@@ -101,6 +104,7 @@ class BillingView(ttk.Frame):
             self.mutation_buttons[key] = button
         self.print_invoice_button = ttk.Button(actions, text='Guardar factura', command=self.save_printable)
         self.print_invoice_button.grid(row=1, column=2, sticky='w', padx=(0, 6), pady=(0, 4))
+        self.pharmacy_button = ttk.Button(actions, text='Agregar medicamento de Farmacia', command=self.add_pharmacy_medicine)
 
         self.detail_tabs = ttk.Notebook(lower)
         self.detail_tabs.pack(fill='both', expand=True)
@@ -133,11 +137,13 @@ class BillingView(ttk.Frame):
 
     def reset(self):
         self.patient_id = None
+        self.pharmacy_medicine = None
         self.offset = self.total = 0
         self.loaded = False
         self.invoice = None
         self.search_var.set('')
         self.context_var.set('Todas las facturas')
+        self.pharmacy_label.pack_forget()
         self.list_note.set('')
         fill_grid(self.invoices, INVOICE_COLUMNS, [])
         self._clear_invoice()
@@ -172,6 +178,11 @@ class BillingView(ttk.Frame):
                 button.configure(state='normal' if enabled else 'disabled')
             else:
                 button.grid_remove()
+        if self.pharmacy_medicine and self._allowed('create', 'factura_detalle'):
+            self.pharmacy_button.grid(row=2, column=0, columnspan=3, sticky='w', pady=(0, 4))
+            self.pharmacy_button.configure(state='normal' if opened else 'disabled')
+        else:
+            self.pharmacy_button.grid_remove()
         self.new_button.configure(state='normal' if ready and self._allowed('create', 'facturas') else 'disabled')
         for widget in (self.search_entry, self.search_button, self.all_button):
             widget.configure(state='normal' if ready else 'disabled')
@@ -198,11 +209,17 @@ class BillingView(ttk.Frame):
         fill_grid(self.lines, LINE_COLUMNS, [])
         fill_grid(self.payments, PAYMENT_COLUMNS, [])
 
-    def show_patient(self, patient_id=None, patient_name=''):
+    def show_patient(self, patient_id=None, patient_name='', *, medicine=None):
         self.patient_id = patient_id
+        self.pharmacy_medicine = medicine if patient_id is not None else None
         self.search_var.set('')
         self.context_var.set(f'Facturas de {patient_name or "paciente seleccionado"}'
                              if patient_id is not None else 'Todas las facturas')
+        if self.pharmacy_medicine:
+            self.pharmacy_note.set(f'Medicamento elegido en Farmacia: {self.pharmacy_medicine[1]}')
+            self.pharmacy_label.pack(anchor='w', before=self.billing_panes)
+        else:
+            self.pharmacy_label.pack_forget()
         self.search()
 
     def search(self):
@@ -329,6 +346,11 @@ class BillingView(ttk.Frame):
         if service is not None:
             self._pick(service, 'Elegir medicamento para la factura', lambda search: medicine_options(service, search),
                        lambda key, label: self._line_form(service, invoice, key, label))
+
+    def add_pharmacy_medicine(self):
+        service, invoice = self._selected('create', 'factura_detalle', ('ABIERTA',))
+        if service is not None and self.pharmacy_medicine and invoice['paciente_id'] == self.patient_id:
+            self._line_form(service, invoice, *self.pharmacy_medicine)
 
     def _line_form(self, service, invoice, medicine_id=None, label=''):
         invoice_id = invoice['factura_id']

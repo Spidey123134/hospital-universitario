@@ -89,6 +89,8 @@ TASK_AREAS = {
     ),
     "Farmacia": (
         Task("stock", "Ver existencias", "Consulta los medicamentos y cantidades.", "goto_report", ("stock",)),
+        Task("pharmacy_recipes", "Recetas y entregas", "Busca por paciente o medicamento, revisa las indicaciones y entrega lo pendiente.",
+             "open_pharmacy", target="report:pendientes"),
         record("new_medicine", "Registrar medicamento", "Agrega un medicamento al catálogo.", "medicamentos"),
         record("new_batch", "Registrar lote de medicamento", "Indica medicamento, proveedor y caducidad.", "lotes_medicamento"),
         operation("inventory", "Registrar entrada o ajuste", "Actualiza cantidades con su motivo.", "registrar_movimiento"),

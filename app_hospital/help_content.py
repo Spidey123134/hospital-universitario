@@ -191,6 +191,11 @@ FAQ = (
     Question('¿Dónde veo las existencias de medicamentos?',
              'En Inicio, elige Farmacia en Área y pulsa Ver existencias. Busca el medicamento para revisar la cantidad disponible.',
              'Inicio', 'home_area', ('read', 'report:stock')),
+    Question('¿Dónde busco una receta para entregarla?',
+             'En Inicio, elige Farmacia y pulsa Recetas y entregas. Busca por paciente, expediente, receta o medicamento. '
+             'Selecciona un renglón para ver la indicación. Si queda cantidad pendiente, pulsa Entregar medicamento y elige un lote. '
+             'Si tu cuenta también tiene acceso a Cobros, puedes llevar ese medicamento a una factura del paciente.',
+             'Inicio', 'home_area', ('read', 'report:pendientes')),
     Question('¿Dónde está la lista de médicos?',
              'Abre Administración y elige Directorio y catálogos. En el filtro de estado, elige Todos. '
              'Con la búsqueda en blanco, pulsa Buscar para ver el directorio completo.',

@@ -14,7 +14,7 @@ class TaskNavigationTests(TestCase):
         self.app._allowed = Mock(return_value=True)
         for handler in ("goto_table", "new_patient", "new_doctor", "open_administration", "open_users",
                         "create_account", "open_patients", "open_billing", "open_clinical_activity", "open_agenda", "goto_workflow", "goto_report",
-                        "register_record", "open_hospitalization", "choose_new_record"):
+                        "register_record", "open_hospitalization", "open_pharmacy", "choose_new_record"):
             setattr(self.app, handler, Mock())
         self.app.tabs = Mock()
         self.app.pages = {"Registros": "consulta-avanzada"}
@@ -147,6 +147,14 @@ class TaskNavigationTests(TestCase):
         self.area("Hospitalización")
         self.view.buttons_by_id["bed_assignment"].invoke()
         self.app.goto_workflow.assert_called_once_with("asignar_camilla")
+
+    def test_pharmacy_has_direct_recipe_access_in_read_only_mode(self):
+        self.login_as("FARMACIA")
+        self.app.read_only = True
+        self.view.load()
+        self.view.buttons_by_id["pharmacy_recipes"].invoke()
+        self.app.open_pharmacy.assert_called_once_with()
+        self.assertNotIn("dispense", self.view.buttons_by_id)
 
     def test_other_records_and_advanced_consultation_remain_accessible(self):
         self.view.other_button.invoke()
